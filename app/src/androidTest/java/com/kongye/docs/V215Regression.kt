@@ -65,15 +65,18 @@ object V215Regression {
             fun screen(): Bitmap = auto.takeScreenshot()!!
             fun save(bmp: Bitmap, name: String) = File(context.getExternalFilesDir(null), name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             fun shot(name: String) { val b = screen(); save(b, name); b.recycle() }
-            /** 菜单行左侧图标区域（起点 22dp、宽 22dp）里的深色像素数：实心图标明显多于空心图标 */
+            /** 菜单行左侧图标区域（起点 20dp、宽 20dp）：实心态着色像素明显多于空心态 */
             fun iconInk(bmp: Bitmap, label: String): Int {
                 val row = bounds(label)
-                val x0 = (22 * density).toInt(); val x1 = (44 * density).toInt()
-                val half = (11 * density).toInt()
+                val x0 = (18 * density).toInt()
+                val x1 = (42 * density).toInt()
+                val half = (12 * density).toInt()
                 var n = 0
-                for (y in row.centerY() - half until row.centerY() + half) for (x in x0 until x1) {
-                    val c = bmp.getPixel(x, y)
-                    if (Color.red(c) + Color.green(c) + Color.blue(c) < 3 * 150) n++
+                for (y in (row.centerY() - half).coerceAtLeast(0) until (row.centerY() + half).coerceAtMost(bmp.height)) {
+                    for (x in x0 until x1) {
+                        val c = bmp.getPixel(x, y)
+                        if (Color.red(c) + Color.green(c) + Color.blue(c) < 3 * 190) n++
+                    }
                 }
                 return n
             }
@@ -92,7 +95,7 @@ object V215Regression {
                     var node = find(label) ?: error("Share action missing")
                     while (!node.isClickable) node = node.parent ?: error("Share action not clickable")
                     val size = Rect().also { node.getBoundsInScreen(it) }
-                    check(size.height() >= 64 * density && size.height() <= 84 * density) { "Share tile height out of range: $size" }
+                    check(size.height() >= 38 * density && size.height() <= 56 * density) { "Share pill height out of range: $size" }
                 }
                 click("收藏"); waitFor("starred") { main { Repository.get(doc.id)!!.starred } }
                 click("置顶"); waitFor("pinned") { main { Repository.get(doc.id)!!.pinned } }

@@ -167,7 +167,7 @@ object V213Regression {
                     var node=find(label) ?: error("Share action missing")
                     while(!node.isClickable) node=node.parent ?: error("Share action not clickable")
                     val size=Rect().also { node.getBoundsInScreen(it) }
-                    check(size.height()>=48*density && size.height()<=84*density) { "Share area too tall: $size" }
+                    check(size.height()>=38*density && size.height()<=56*density) { "Share area height out of range: $size" }
                 }
                 shot("compact-document-menu.png")
                 check(main { Repository.loadDoc(doc.id).bodyText() }=="测试正文保持不变")

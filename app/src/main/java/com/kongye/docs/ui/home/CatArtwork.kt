@@ -30,7 +30,7 @@ internal data class CatArtPart(val path: Path, val fill: String, val stroke: Str
 
 internal data class CatEffectFrame(val scale: Float,val alpha: Float)
 internal enum class CatArtEffect(val x: Float,val y: Float,private val delay: Float=0f) {
-    NONE(0f,0f), BUBBLE(93.5f,90f), Z1(141f,56f,.25f), Z2(155f,43f,.65f), Z3(170f,27.5f,1.05f);
+    NONE(0f,0f), BUBBLE(95f,83f), Z1(141f,56f,.25f), Z2(155f,43f,.65f), Z3(170f,27.5f,1.05f);
     fun frame(seconds: Float): CatEffectFrame {
         if(this==NONE) return CatEffectFrame(1f,1f)
         val p=(((seconds-delay)%3.4f+3.4f)%3.4f)/3.4f
@@ -45,7 +45,7 @@ internal enum class CatArtMotion(val degrees: Float, val x: Float, val y: Float)
     SLEEP_TAIL(3f,166f,112f),
     SLEEP_LEFT_PAW(3f,87.5f,120f),
     SLEEP_RIGHT_PAW(-3f,109f,120f),
-    SLEEP_BUBBLE(0f,93.5f,90f),
+    SLEEP_BUBBLE(0f,95f,83f),
     WAND_PAW(-8f,80f,108f),
     WAND_ROD(3.5f,33f,34f),
     WAND_LURE(10f,53f,28f),

@@ -2,6 +2,7 @@ package com.kongye.docs.ui.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,73 +50,99 @@ class DocMenuActions(
     val onTogglePin: () -> Unit = {},
 )
 
-private val iconTint get() = if (Kongye.dark) Color(0xFFBDBDBD) else Color(0xFF555555)
+private val TileCorner = RoundedCornerShape(12.dp)
+private val PillCorner = RoundedCornerShape(10.dp)
 
 @Composable
 fun DocMenuSheet(starred: Boolean, words: Int, actions: DocMenuActions, onDismiss: () -> Unit, pinned: Boolean = false) {
+    // 石墨样式底部面板：平顶纯白底、原生开关与列表行 + 4列纯工具 + 横排三等分分享胶囊
     BottomSheet(onDismiss, dragToDismiss = false) { dismiss ->
-        Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState())) {
-            // 收藏、置顶：关闭时是空心图标，打开后变实心
+        Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
+            // 顶部列表区：收藏 / 置顶 / 文档信息 / 查找替换
             MenuRow(
-                if (starred) KongyeIcons.Bookmark else KongyeIcons.BookmarkOutline, "收藏",
-                trailing = {
-                    KongyeSwitch(starred, { actions.onToggleStar() })
-                },
+                icon = if (starred) KongyeIcons.Bookmark else KongyeIcons.BookmarkOutline,
+                iconTint = if (starred) Kongye.Bookmark else Kongye.Ink2,
+                label = "收藏",
+                trailing = { KongyeSwitch(starred, { actions.onToggleStar() }) },
                 onClick = actions.onToggleStar,
             )
-            HLine(color = Kongye.Divider)
+            HLine(Modifier.padding(horizontal = 20.dp), color = Kongye.Divider)
             MenuRow(
-                if (pinned) KongyeIcons.PinFilled else KongyeIcons.Pin, "置顶",
+                icon = if (pinned) KongyeIcons.PinFilled else KongyeIcons.Pin,
+                iconTint = if (pinned) Kongye.Ink else Kongye.Ink2,
+                label = "置顶",
                 trailing = { KongyeSwitch(pinned, { actions.onTogglePin() }) },
                 onClick = actions.onTogglePin,
             )
-            HLine(color = Kongye.Divider)
-            MenuRow(KongyeIcons.InfoFilled, "文档信息", trailing = { Text("总字数：$words", fontSize = 14.sp, color = Kongye.Sub) }) {
-                dismiss(actions.onInfo)
+            HLine(Modifier.padding(horizontal = 20.dp), color = Kongye.Divider)
+            MenuRow(
+                icon = KongyeIcons.Info,
+                label = "文档信息",
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("总字数：$words", fontSize = 13.5.sp, color = Kongye.Sub)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(KongyeIcons.ChevronRight, null, Modifier.size(16.dp), tint = Kongye.Text4)
+                    }
+                },
+                onClick = { dismiss(actions.onInfo) },
+            )
+            HLine(Modifier.padding(horizontal = 20.dp), color = Kongye.Divider)
+            MenuRow(
+                icon = KongyeIcons.Search,
+                label = "查找替换",
+                trailing = { Icon(KongyeIcons.ChevronRight, null, Modifier.size(16.dp), tint = Kongye.Text4) },
+                onClick = { dismiss(actions.onFind) },
+            )
+            HLine(Modifier.padding(horizontal = 20.dp), color = Kongye.Divider)
+
+            // 纯文档工具区：1 排 4 列对齐
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 12.dp)) {
+                ToolTile(KongyeIcons.Toc, "查看目录") { dismiss(actions.onToc) }
+                ToolTile(KongyeIcons.Comment, "查看评论") { dismiss(actions.onComments) }
+                ToolTile(KongyeIcons.Clock, "本地版本") { dismiss(actions.onLocalVersions) }
+                ToolTile(KongyeIcons.Template, "保存模板") { dismiss(actions.onSaveTemplate) }
             }
-            HLine(color = Kongye.Divider)
-            MenuRow(KongyeIcons.FindReplace, "查找替换") { dismiss(actions.onFind) }
-            Band()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
-                ToolTile(KongyeIcons.TemplateFilled, "保存为模板") { dismiss(actions.onSaveTemplate) }
-                ToolTile(KongyeIcons.CommentFilled, "查看评论") { dismiss(actions.onComments) }
-                ToolTile(KongyeIcons.TocFilled, "查看目录") { dismiss(actions.onToc) }
-                ToolTile(KongyeIcons.SaveFilled, "查看本地版本") { dismiss(actions.onLocalVersions) }
+            HLine(Modifier.padding(horizontal = 20.dp), color = Kongye.Divider)
+
+            // 分享区：横排柔和胶囊按钮（Markdown 文案较长，略宽以保证单行完整显示）
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SharePill(ShareKind.IMAGE, "分享图片", 1f) { dismiss { actions.onShare(ShareKind.IMAGE) } }
+                SharePill(ShareKind.TEXT, "分享文字", 1f) { dismiss { actions.onShare(ShareKind.TEXT) } }
+                SharePill(ShareKind.MARKDOWN, "分享 Markdown", 1.32f) { dismiss { actions.onShare(ShareKind.MARKDOWN) } }
             }
-            Band()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
-                ShareTile(ShareKind.IMAGE, "分享图片") { dismiss { actions.onShare(ShareKind.IMAGE) } }
-                ShareTile(ShareKind.TEXT, "分享文字") { dismiss { actions.onShare(ShareKind.TEXT) } }
-                ShareTile(ShareKind.MARKDOWN, "分享 Markdown") { dismiss { actions.onShare(ShareKind.MARKDOWN) } }
-            }
-            Band()
+
+            // 与 ActionSheet / CreateSheet 一致的 8dp 灰带分隔底部危险操作
+            Box(Modifier.fillMaxWidth().height(8.dp).background(Kongye.Bg2))
             Box(
                 Modifier.fillMaxWidth().height(50.dp).clickable { dismiss(actions.onDelete) },
                 contentAlignment = Alignment.Center,
-            ) { Text("删除文档", fontSize = 15.5.sp, color = Kongye.Danger) }
+            ) {
+                Text("删除文档", fontSize = 15.5.sp, color = Kongye.Danger)
+            }
             Spacer(Modifier.fillMaxWidth().navigationBarsPadding())
         }
     }
 }
 
 @Composable
-private fun Band() {
-    Column {
-        HLine(color = Kongye.Line)
-        Box(Modifier.fillMaxWidth().height(8.dp).background(Kongye.Band))
-        HLine(color = Kongye.Line)
-    }
-}
-
-@Composable
-private fun MenuRow(icon: ImageVector, label: String, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun MenuRow(
+    icon: ImageVector,
+    label: String,
+    iconTint: Color = Kongye.Ink2,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(start = 22.dp, end = 18.dp),
+        Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = iconTint)
-        Spacer(Modifier.width(18.dp))
-        Text(label, Modifier.weight(1f), fontSize = 15.5.sp, color = Kongye.Ink)
+        Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
+        Spacer(Modifier.width(14.dp))
+        Text(label, Modifier.weight(1f), fontSize = 15.sp, color = Kongye.Ink)
         trailing?.invoke()
     }
 }
@@ -123,33 +150,39 @@ private fun MenuRow(icon: ImageVector, label: String, trailing: (@Composable () 
 @Composable
 private fun RowScope.ToolTile(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 2.dp),
+        Modifier.weight(1f).clip(TileCorner).clickable(onClick = onClick).padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(22.dp), tint = iconTint)
+        Box(
+            Modifier.size(44.dp).clip(TileCorner).background(Kongye.Field),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(21.dp), tint = Kongye.Ink2)
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         Text(label, fontSize = 12.sp, color = Kongye.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun RowScope.ShareTile(kind: ShareKind, label: String, onClick: () -> Unit) {
-    Column(
-        Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun RowScope.SharePill(kind: ShareKind, label: String, weight: Float, onClick: () -> Unit) {
+    val icon = when (kind) {
+        ShareKind.IMAGE -> KongyeIcons.Image
+        ShareKind.TEXT -> KongyeIcons.TextT
+        ShareKind.MARKDOWN -> KongyeIcons.Markdown
+    }
+    Row(
+        Modifier.weight(weight)
+            .height(42.dp)
+            .clip(PillCorner)
+            .background(Kongye.Field)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 比 v2.12 紧凑，但图标和文字之间、整排上下都留出呼吸空间
-        val icon = when (kind) {
-            ShareKind.IMAGE -> KongyeIcons.Image
-            ShareKind.TEXT -> KongyeIcons.TextT
-            ShareKind.MARKDOWN -> KongyeIcons.Markdown
-        }
-        Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(24.dp), tint = Kongye.Ink2)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(label, fontSize = 12.5.sp, color = Kongye.Ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, Modifier.size(16.dp), tint = Kongye.Ink2)
+        Spacer(Modifier.width(4.dp))
+        Text(label, fontSize = 11.5.sp, color = Kongye.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
