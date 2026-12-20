@@ -23,7 +23,7 @@ import com.kongye.docs.vault.VaultApi
 import java.io.File
 
 internal object NewVaultUiRegression {
-    fun run(inst: Instrumentation,saveOnly: Boolean=false,sortOnly: Boolean=false,pass: (String)->Unit) {
+    fun run(inst: Instrumentation,saveOnly: Boolean=false,sortOnly: Boolean=false,syncOnly: Boolean=false,captureScreenshots: Boolean=true,pass: (String)->Unit) {
         fun <T> main(action: ()->T): T { var r: Result<T>?=null; inst.runOnMainSync { r=runCatching(action) }; return r!!.getOrThrow() }
         val ctx=inst.targetContext
         val activity=startTestActivity(inst,ctx)
@@ -35,6 +35,16 @@ internal object NewVaultUiRegression {
         val auto=inst.uiAutomation
         var saving: android.app.Activity?=null
         auto.serviceInfo=auto.serviceInfo.apply { flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        fun capture()=if(captureScreenshots) auto.takeScreenshot() else null
+        fun requireForeground() {
+            check(auto.rootInActiveWindow?.packageName?.toString()==ctx.packageName) { "Vault test lost foreground" }
+        }
+        fun inject(event: MotionEvent) {
+            try {
+                if(event.actionMasked==MotionEvent.ACTION_DOWN) requireForeground()
+                check(auto.injectInputEvent(event,true))
+            } finally { event.recycle() }
+        }
         fun find(label: String): AccessibilityNodeInfo? {
             auto.clearCache()
             fun walk(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -57,7 +67,7 @@ internal object NewVaultUiRegression {
                 for(i in 0 until n.childCount) n.getChild(i)?.let { if(walk(it)) return true }
                 return false
             }
-            auto.windows.mapNotNull { it.root }.firstOrNull { walk(it) }
+            auto.windows.mapNotNull { it.root }.filter { it.packageName?.toString()==ctx.packageName }.firstOrNull { walk(it) }
             Thread.sleep(200)
         }
         fun locate(label: String): AccessibilityNodeInfo {
@@ -76,7 +86,7 @@ internal object NewVaultUiRegression {
             for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
                 val event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,bounds.exactCenterX(),bounds.exactCenterY(),0)
                     .apply { source=InputDevice.SOURCE_TOUCHSCREEN }
-                check(auto.injectInputEvent(event,true)); event.recycle()
+                inject(event)
                 if(action==MotionEvent.ACTION_DOWN) Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout()+250L)
             }
         }
@@ -89,7 +99,7 @@ internal object NewVaultUiRegression {
             for(step in 0..15) {
                 val action=when(step) { 0 -> MotionEvent.ACTION_DOWN; 15 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
                 val event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,from+(to-from)*step/15f,y,0).apply { source=InputDevice.SOURCE_TOUCHSCREEN }
-                check(auto.injectInputEvent(event,true)); event.recycle(); Thread.sleep(20)
+                inject(event); Thread.sleep(20)
             }
             Thread.sleep(450)
         }
@@ -110,7 +120,7 @@ internal object NewVaultUiRegression {
                 val down=SystemClock.uptimeMillis()
                 for(action in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
                     val event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,bounds.exactCenterX(),bounds.exactCenterY(),0)
-                    check(auto.injectInputEvent(event,true)); event.recycle()
+                    inject(event)
                 }
                 Thread.sleep(250)
             }
@@ -137,6 +147,48 @@ internal object NewVaultUiRegression {
                 com.kongye.docs.ui.AppState.filesSub=com.kongye.docs.ui.FilesSub.VAULT
                 activity.setContent { KongyeTheme { com.kongye.docs.ui.KongyeApp() } }
             }
+            if(syncOnly) {
+                val app=com.kongye.docs.ui.AppState
+                val entry=VaultStore.entries.value.single { it.name=="A 密码 0" }
+                fun edit() {
+                    main { app.push(com.kongye.docs.ui.Screen.VaultEdit(entry.id,entry.type)) }
+                    waitFor("editor loaded") { find("编辑密码")!=null && find("随机生成密码")!=null }
+                    Thread.sleep(350)
+                }
+                edit()
+                saving=activity
+                text(entry.name,"编辑后的名称",entry.name)
+                saving=null
+                main { VaultStore.save(entry.copy(password="peer-value")) }
+                click("保存")
+                waitFor("safe merge") { VaultStore.get(entry.id)?.name=="编辑后的名称" && find("编辑密码")==null }
+                check(VaultStore.get(entry.id)?.password=="peer-value")
+                pass("editor-renaming-an-old-draft-preserves-the-new-password")
+                edit()
+                click("随机生成密码")
+                waitFor("new password generated") { find("隐藏密码")!=null }
+                main { VaultStore.save(VaultStore.get(entry.id)!!.copy(password="newer-peer-value")) }
+                click("保存")
+                waitFor("preserve copy prompt") { find("记录已更新或删除")!=null }
+                click("保存为副本")
+                waitFor("copy preserved") { VaultStore.entries.value.any { it.name=="编辑后的名称（副本）" && it.password!="newer-peer-value" } }
+                check(VaultStore.get(entry.id)?.password=="newer-peer-value")
+                pass("overlapping-edit-prompts-and-saves-a-copy-without-overwrite")
+                main {
+                    Settings.updateBackup { it.copy(vaultPassword="fixture-backup",davUrl="http://127.0.0.1:1/",cloudSync=true) }
+                    app.goHome(com.kongye.docs.ui.Tab.ME)
+                    app.push(com.kongye.docs.ui.Screen.VaultSettings)
+                }
+                waitFor("backup preferences") { find("密码备份")!=null }
+                click("密码备份")
+                waitFor("turn off backup") { find("不再备份密码空间")!=null }
+                click("不再备份密码空间")
+                waitFor("confirm backup and sync") { find("确定")!=null && find("今后的本地和云端备份不再包含密码空间。已有备份不受影响。密码和文档的多设备同步也会关闭。恢复同步时请使用原备份密码。")!=null }
+                click("确定")
+                waitFor("sync disabled") { !Settings.value.backup.cloudSync && Settings.value.backup.vaultPassword.isEmpty() }
+                pass("disabling-backup-warns-and-disables-both-vault-and-document-sync")
+                return
+            }
             if(sortOnly) {
                 val sample=listOf(
                     VaultEntry(id="one",type=VaultType.PASSWORD,name="123",createdAt=10,updatedAt=30),
@@ -152,7 +204,7 @@ internal object NewVaultUiRegression {
                 val preview=File(ctx.getExternalFilesDir(null),"vault-sort").apply { mkdirs() }
                 fun shot(name: String) {
                     Thread.sleep(250)
-                    auto.takeScreenshot()?.let { bmp -> File(preview,name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
+                    capture()?.let { bmp -> File(preview,name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
                 }
                 shot("alphabet.png")
                 click("密码排序：字母排序")
@@ -253,7 +305,7 @@ internal object NewVaultUiRegression {
             val favoriteIcon=Rect().also { locate("已收藏").getBoundsInScreen(it) }
             val favoriteName=Rect().also { locate("收藏测试").getBoundsInScreen(it) }
             check(favoriteIcon.centerX()<favoriteName.left) { "Favorite marker must replace the leading key icon" }
-            auto.takeScreenshot()?.let { bmp -> File(ctx.getExternalFilesDir(null),"vault-favorite-icon.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
+            capture()?.let { bmp -> File(ctx.getExternalFilesDir(null),"vault-favorite-icon.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
             swipe(true)
             check(main { com.kongye.docs.ui.AppState.filesSub==com.kongye.docs.ui.FilesSub.VAULT })
             click("收藏测试")
@@ -292,7 +344,7 @@ internal object NewVaultUiRegression {
             check(kotlin.math.abs(fab.exactCenterX()-(activity.window.decorView.width-48*ctx.resources.displayMetrics.density))<3*ctx.resources.displayMetrics.density) { "Add button moved from its original position" }
             fun event(action: Int,y: Float,down: Long) {
                 val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,rect.exactCenterX(),y,0).apply { source=InputDevice.SOURCE_TOUCHSCREEN }
-                check(auto.injectInputEvent(e,true)); e.recycle()
+                inject(e)
             }
             val down=SystemClock.uptimeMillis()
             event(MotionEvent.ACTION_DOWN,rect.top+rect.height()*.20f,down)
@@ -310,14 +362,14 @@ internal object NewVaultUiRegression {
             }
             waitFor("neighboring K bends left around finger") { letterBounds("K")?.centerX()?.let { it<rect.centerX()-ctx.resources.displayMetrics.density*10 }==true }
             val out=File(ctx.getExternalFilesDir(null),"sync-ui").apply { mkdirs() }
-            auto.takeScreenshot()?.let { bmp -> File(out,"alphabet-wave-J.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
+            capture()?.let { bmp -> File(out,"alphabet-wave-J.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
             event(MotionEvent.ACTION_MOVE,rect.top+rect.height()*25.5f/27f,down)
             Thread.sleep(450)
-            auto.takeScreenshot()?.let { bmp -> File(out,"alphabet-wave-Z.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
+            capture()?.let { bmp -> File(out,"alphabet-wave-Z.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
             event(MotionEvent.ACTION_UP,rect.top+rect.height()*25.5f/27f,down)
             waitFor("add button returns after sliding") { find("新建")!=null }
             waitFor("Z jump") { find("Z 密码 0")!=null }
-            auto.takeScreenshot()?.let { bmp -> File(out,"alphabet-Z.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
+            capture()?.let { bmp -> File(out,"alphabet-Z.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
             val time=SystemClock.uptimeMillis(); event(MotionEvent.ACTION_DOWN,rect.top+2f,time); event(MotionEvent.ACTION_UP,rect.top+2f,time)
             waitFor("A jump") { find("A 密码 0")!=null }
             pass("vault-index-A-to-Z-has-no-star-and-retains-wave-and-original-add-position")
@@ -328,13 +380,16 @@ internal object NewVaultUiRegression {
             swipe(true)
             check(main { com.kongye.docs.ui.AppState.filesSub==com.kongye.docs.ui.FilesSub.DESKTOP })
             main { com.kongye.docs.ui.AppState.tab=com.kongye.docs.ui.Tab.ME }
+            // Wait for the new tab before checking absent rows or scrolling to the vault.
+            waitFor("Me tab settings") { find("编辑工具栏")!=null }
             check(find("密码备份")==null && find("密码填充")==null)
             click("密码空间")
             waitFor("nested vault settings") { main { com.kongye.docs.ui.AppState.current==com.kongye.docs.ui.Screen.VaultSettings } && find("密码备份")!=null }
             waitFor("vault settings total and disjoint category counts") { find("共 82 个密码")!=null && find("收藏：0 个")!=null && find("动态密码：1 个")!=null && find("普通密码：81 个")!=null }
-            auto.takeScreenshot()?.let { bmp -> File(ctx.getExternalFilesDir(null),"vault-settings-stats.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
+            capture()?.let { bmp -> File(ctx.getExternalFilesDir(null),"vault-settings-stats.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
             click("密码备份")
             waitFor("backup setting") { find("设置备份密码")!=null }
+            requireForeground()
             auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
             waitFor("backup dialog dismissed") { find("设置备份密码")==null }
             click("密码填充")
@@ -362,11 +417,13 @@ internal object NewVaultUiRegression {
             pass("save-confirmation-shows-plaintext-while-secure-window-remains-enabled")
             val previewDir=File(ctx.getExternalFilesDir(null),"save-preview").apply { mkdirs() }
             fun screenshot(name: String) {
+                if(!captureScreenshots) return
                 // Synthetic isolated data only; the real password UI keeps FLAG_SECURE.
                 main { saveActivity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
                 Thread.sleep(400)
-                auto.takeScreenshot()?.let { bmp -> File(previewDir,name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
-                main { saveActivity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+                try {
+                    capture()?.let { bmp -> File(previewDir,name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle() }
+                } finally { main { saveActivity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) } }
             }
             check(main { androidx.core.view.ViewCompat.getRootWindowInsets(saveActivity.window.decorView)?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())!=true })
             screenshot("save-password-light.png")
@@ -399,7 +456,7 @@ internal object NewVaultUiRegression {
             pass("real-autofill-save-ui-renames-core-and-extra-fields-and-adds-custom-content")
             main { saveActivity.finish() }
         } catch(error: Throwable) {
-            auto.takeScreenshot()?.let { bmp ->
+            capture()?.let { bmp ->
                 File(ctx.getExternalFilesDir(null),"vault-ui-failure.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }; bmp.recycle()
             }
             throw error

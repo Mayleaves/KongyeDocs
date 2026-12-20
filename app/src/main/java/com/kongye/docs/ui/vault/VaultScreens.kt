@@ -88,6 +88,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kongye.docs.data.CloudSync
+import com.kongye.docs.data.BackupJobService
+import com.kongye.docs.ui.components.NoticeDialog
 import com.kongye.docs.data.Settings
 import com.kongye.docs.data.Totp
 import com.kongye.docs.data.VaultEntry
@@ -314,19 +317,34 @@ fun VaultSettingsScreen() {
 @Composable
 private fun VaultSettingsRows() {
     val settings by Settings.state.collectAsState()
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
     val hasPassword=settings.backup.vaultPassword.isNotEmpty()
+    var changing by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     var settingPassword by remember { mutableStateOf(false) }
     var backupMenu by remember { mutableStateOf(false) }
     var stopBackup by remember { mutableStateOf(false) }
-    com.kongye.docs.ui.screens.SettingRow("密码备份",if(hasPassword) "已开启" else "未设置") {
+    com.kongye.docs.ui.screens.SettingRow("密码备份",if(changing) "正在更改…" else if(hasPassword) "已开启" else "未设置") {
+        if(changing) return@SettingRow
         if(hasPassword) backupMenu=true else settingPassword=true
     }
     com.kongye.docs.ui.screens.SettingRow("密码填充",if(settings.vaultFill) "已开启" else "已关闭",last=true) { AppState.push(Screen.VaultFill) }
     if (settingPassword) VaultPasswordDialog(if (hasPassword) "修改备份密码" else "设置备份密码", onDismiss = { settingPassword = false }) { pw ->
         settingPassword = false
-        Settings.updateBackup { it.copy(vaultPassword = pw) }
-        Toast.done("备份密码已保存")
+        val expected=settings.backup
+        changing=true
+        scope.launch {
+            try {
+                CloudSync.changePassword(context,expected,pw)
+                if(expected.cloudSync) CloudSync.request(context)
+                Toast.done(if(expected.cloudSync) "已完成变更，请在其他设备设置相同密码" else "备份密码已保存")
+            } catch(e: Exception) {
+                problem=e.message ?: "请检查网络后重试"
+            } finally { changing=false }
+        }
     }
+    problem?.let { NoticeDialog("备份密码变更未完成",it) { problem=null } }
     if (backupMenu) ActionSheet(
         onDismiss = { backupMenu = false },
         actions = listOf(
@@ -335,12 +353,15 @@ private fun VaultSettingsRows() {
         ),
     )
     if (stopBackup) ConfirmDialog(
-        "不再备份密码空间", "之后的本地 / 云端备份里不再包含密码空间；已经生成的备份不受影响。",
+        "不再备份密码空间", "今后的本地和云端备份不再包含密码空间。已有备份不受影响。" +
+            if(settings.backup.cloudSync) "密码和文档的多设备同步也会关闭。恢复同步时请使用原备份密码。" else "",
         "确定", danger = true, onDismiss = { stopBackup = false },
     ) {
         stopBackup = false
-        Settings.updateBackup { it.copy(vaultPassword = "") }
-        Toast.done("已关闭密码空间备份")
+        val wasSyncing=settings.backup.cloudSync
+        Settings.updateBackup { it.copy(vaultPassword = "",cloudSync=false) }
+        BackupJobService.schedule(context)
+        Toast.done(if(wasSyncing) "已关闭密码空间备份和多设备同步" else "已关闭密码空间备份")
     }
 }
 
@@ -451,7 +472,7 @@ private fun VaultEntrySheets(sheets: VaultSheets, beforeEdit: () -> Unit = {}) {
             "删除", danger = true, onDismiss = { sheets.deleting = null },
         ) {
             sheets.deleting = null
-            runCatching { VaultStore.delete(e.id) }.onSuccess { Toast.done("删除成功") }.onFailure { Toast.show(it.message ?: "删除失败") }
+            runCatching { VaultStore.deleteIfUnchanged(e) }.onSuccess { Toast.done("删除成功") }.onFailure { Toast.show(it.message ?: "删除失败") }
         }
     }
 }
@@ -685,6 +706,8 @@ fun VaultEditScreen(id: String?, type: VaultType) {
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
+    var conflictingDraft by remember { mutableStateOf<VaultEntry?>(null) }
+
     fun draft() = (original ?: VaultEntry(type = type, name = "")).copy(
         name = name.trim(), account = account.trim(),
         secret = if (otp) Totp.normalize(secret) else "", digits = digits, period = period, algorithm = algorithm,
@@ -713,8 +736,14 @@ fun VaultEditScreen(id: String?, type: VaultType) {
             else -> null
         }
         if (error != null) return Toast.show(error)
-        runCatching { VaultStore.save(entry) }
-            .onSuccess { Toast.done("已保存"); AppState.pop() }
+        runCatching {
+            if (original != null) VaultStore.saveDraft(original, entry)
+            else if (id != null) false
+            else { VaultStore.save(entry); true }
+        }.onSuccess { saved ->
+            if (saved) { Toast.done("已保存"); AppState.pop() }
+            else conflictingDraft = entry
+        }
             .onFailure { Toast.show(it.message ?: "保存失败") }
     }
 
@@ -867,6 +896,14 @@ fun VaultEditScreen(id: String?, type: VaultType) {
             }
         }
     }
+    conflictingDraft?.let { draft ->
+        ConfirmDialog("记录已更新或删除", "保存为副本可以保留本次编辑，原记录和其他设备的修改不受影响。取消可继续编辑。", "保存为副本",
+            onDismiss = { conflictingDraft = null }) {
+            runCatching { VaultStore.add(draft.copy(id=com.kongye.docs.data.newId(), name=draft.name+"（副本）", lastUsedAt=0, pinnedAt=0)) }
+                .onSuccess { conflictingDraft=null; Toast.done("已保存副本"); AppState.pop() }
+                .onFailure { Toast.show(it.message ?: "保存失败") }
+        }
+    }
     if (confirmLeave) ConfirmDialog("放弃这次修改？", "还没保存的内容会丢失。", "放弃", danger = true, onDismiss = { confirmLeave = false }) {
         confirmLeave = false
         AppState.pop()
@@ -876,7 +913,7 @@ fun VaultEditScreen(id: String?, type: VaultType) {
         "删除", danger = true, onDismiss = { confirmDelete = false },
     ) {
         confirmDelete = false
-        runCatching { VaultStore.delete(original.id) }.onSuccess { Toast.done("删除成功"); AppState.pop() }.onFailure { Toast.show(it.message ?: "删除失败") }
+        runCatching { VaultStore.deleteIfUnchanged(original) }.onSuccess { Toast.done("删除成功"); AppState.pop() }.onFailure { Toast.show(it.message ?: "删除失败") }
     }
 }
 

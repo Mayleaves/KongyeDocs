@@ -117,12 +117,15 @@ object EditorSession {
     var current: EditorState? = null
     var keyboardHeight by mutableStateOf(0.dp)
     private val documents=java.util.concurrent.ConcurrentHashMap<String,EditorState>()
-    fun obtain(id: String, isNew: Boolean)=documents.getOrPut(id) { EditorState(id,isNew) }
+    fun obtain(id: String, isNew: Boolean)=synchronized(Repository) { documents.getOrPut(id) { EditorState(id,isNew) } }
     fun closeDocument(id: String): Boolean {
         val editor=documents[id] ?: return true
         if(editor.isNew && editor.isEmptyDoc()) Repository.destroy(id)
         else if(!editor.closeDocument()) return false
-        documents.remove(id)
+        synchronized(Repository) {
+            documents.remove(id,editor)
+            com.kongye.docs.data.CloudSync.editorClosed(id)
+        }
         return true
     }
     fun reload(id: String) { documents[id]?.reloadSavedContent() }

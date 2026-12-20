@@ -73,7 +73,8 @@ internal fun VaultPasswordDialog(title: String, onDismiss: () -> Unit, onConfirm
     DialogFrame(onDismiss) {
         DialogTitle(title)
         Text(
-            "用于加密备份里的密码空间。换手机恢复时需要输入它，忘记后备份里的密码空间无法恢复。",
+            if(Settings.value.backup.cloudSync) "将用新密码重新加密云端同步文件，请暂时停止在其他设备上编辑。完成后在其他设备设置相同的新密码。历史备份仍需旧密码。"
+            else "用于加密备份里的密码空间。旧备份仍需原密码。若需同时更新云端同步文件，请先开启多设备同步。",
             Modifier.fillMaxWidth().padding(horizontal = 24.dp), fontSize = 13.sp, color = Kongye.Text2, textAlign = TextAlign.Center, lineHeight = 20.sp,
         )
         Spacer(Modifier.height(14.dp))

@@ -80,9 +80,12 @@ object CatUiRegression {
                 perform(label)
                 Thread.sleep(160)
                 val early=frame("cat-$name-early.png")
-                Thread.sleep(800)
+                // The mouse starts moving on contact at 1.84 s. Sample it near the first bounce.
+                Thread.sleep(if (name == "mouse") 2100L else 800L)
                 val active=frame("cat-$name-play.png")
-                check(changed(early,active,6f,if(name=="wand") 40f else 86f,31f,if(name=="wand") 78f else 106f)>20) { "$label toy did not move" }
+                val toyPixels = if (name == "wand") changed(early,active,6f,39f,31f,78f)
+                    else changed(early,active,-9f,85f,26f,106f)
+                check(toyPixels > 20) { "$label toy did not move" }
                 check(changed(early,active,32f,76f,54f,104f)>20) { "$label paw did not move" }
                 early.recycle(); active.recycle()
                 main { Kongye.dark=true }

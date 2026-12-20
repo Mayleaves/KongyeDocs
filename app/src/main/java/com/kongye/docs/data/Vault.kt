@@ -163,6 +163,15 @@ object VaultStore {
     val pendingRestore: StateFlow<VaultBackup?> = _pending.asStateFlow()
 
     @Synchronized
+    internal fun unavailable(message: String) {
+        app = null
+        file = null
+        _entries.value = emptyList()
+        _pending.value = null
+        _problem.value = message
+    }
+
+    @Synchronized
     fun init(context: Context) {
         app = context.applicationContext
         val dir = File(context.filesDir, "vault").apply { mkdirs() }
@@ -209,6 +218,46 @@ object VaultStore {
         if (!healthy) return
         val next = _entries.value.map { e -> e.apps.filterNot(drop).let { if (it.size == e.apps.size) e else e.copy(apps = it).normalized() } }
         if (next != _entries.value) runCatching { persist(next, backup = false) }
+    }
+
+    /** Apply only fields changed in this editor, against the latest value under the store lock. */
+    @Synchronized
+    internal fun saveDraft(original: VaultEntry, draft: VaultEntry): Boolean {
+        require(original.id == draft.id && original.type == draft.type)
+        val latest = get(original.id) ?: return false
+        fun <T> changed(before: T, edited: T, current: T) =
+            edited != before && current != before && current != edited
+        if (latest.type != original.type ||
+            changed(original.name, draft.name, latest.name) ||
+            changed(original.account, draft.account, latest.account) ||
+            changed(original.password, draft.password, latest.password) ||
+            changed(original.url, draft.url, latest.url) ||
+            changed(original.fields, draft.fields, latest.fields) ||
+            changed(original.apps, draft.apps, latest.apps)) return false
+        // OTP parameters must stay paired with their secret.
+        fun sameOtp(a: VaultEntry, b: VaultEntry) =
+            a.secret==b.secret && a.digits==b.digits && a.period==b.period && a.algorithm==b.algorithm
+        if (!sameOtp(original,draft) && !sameOtp(original,latest) && !sameOtp(latest,draft)) return false
+        fun <T> merge(before: T, edited: T, current: T) = if (before == edited) current else edited
+        val token = if (sameOtp(original,draft)) latest else draft
+        save(latest.copy(
+            name=merge(original.name, draft.name, latest.name),
+            account=merge(original.account, draft.account, latest.account),
+            password=merge(original.password, draft.password, latest.password),
+            url=merge(original.url, draft.url, latest.url),
+            fields=merge(original.fields, draft.fields, latest.fields),
+            apps=merge(original.apps, draft.apps, latest.apps),
+            secret=token.secret, digits=token.digits, period=token.period, algorithm=token.algorithm,
+        ))
+        return true
+    }
+
+    @Synchronized
+    internal fun deleteIfUnchanged(original: VaultEntry) {
+        check(get(original.id)?.copy(lastUsedAt=original.lastUsedAt) == original) {
+            "该记录已更新或删除，请重新查看后再操作"
+        }
+        delete(original.id)
     }
 
     /** 新增或修改（同 id 覆盖） */

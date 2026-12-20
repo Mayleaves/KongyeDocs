@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="360" height="240">
+  <defs>
+    <clipPath id="left-eye-play">
+      <ellipse cx="83.5" cy="76.5" rx="7.6" ry="4.8" transform="rotate(8 83.5 76.5)" />
+    </clipPath>
+    <clipPath id="right-eye-play">
+      <ellipse cx="108.5" cy="76.5" rx="7.6" ry="4.8" transform="rotate(-8 108.5 76.5)" />
+    </clipPath>
+  </defs>
+
+  <g fill="#ffffff" stroke="#424242" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+
+    <!-- 垂在桌沿的蓬松大尾巴（与常规坐姿同款比例） -->
+    <path d="M 170 105 C 180 109, 186 116, 188 125 L 193 126 L 189 134 L 194 141 L 189 149 C 188 158, 183 163, 175 163 L 170 165 C 165 158, 164 146, 164 129 L 164 120 Z" />
+
+    <!-- 猫咪轮廓（与常规坐姿完全一致的身体比例） -->
+    <path data-role="body" d="M 68 40 L 84 55 Q 95 49 108 55 L 124 40 L 123 68 L 130 71 L 126 76 C 149 76, 163 86, 168 100 L 172 101 L 168 109 L 172 115 L 166 120 L 77 120 C 71.6 120 65.7 119.9 65.7 118.69 C 65.7 118.02 69.16 116.97 69.16 116.19 C 69.16 115.59 63.15 115.02 63.15 113.14 C 63.15 112.25 67.18 113.2 67.37 111.73 C 67.69 109.25 68.76 102.28 68 100 C 66 94, 68 88, 70 83 L 64 79 L 69 73 Z" />
+
+    <!-- 耳廓内侧线条 -->
+    <line x1="74" y1="51" x2="81" y2="61" stroke-width="2" />
+    <line x1="118" y1="51" x2="110" y2="61" stroke-width="2" />
+
+    <!-- 好奇盯紧小鱼的猫眼（竖瞳微微望向左上方的逗猫棒） -->
+    <ellipse cx="83.5" cy="76.5" rx="7.6" ry="4.8" transform="rotate(8 83.5 76.5)" stroke-width="2" />
+    <g clip-path="url(#left-eye-play)">
+      <ellipse cx="80.5" cy="75.5" rx="1.9" ry="4.4" fill="#424242" stroke="none" />
+      <circle cx="81.6" cy="74.2" r="0.95" fill="#ffffff" stroke="none" />
+    </g>
+    <ellipse cx="108.5" cy="76.5" rx="7.6" ry="4.8" transform="rotate(-8 108.5 76.5)" stroke-width="2" />
+    <g clip-path="url(#right-eye-play)">
+      <ellipse cx="105.5" cy="75.5" rx="1.9" ry="4.4" fill="#424242" stroke="none" />
+      <circle cx="106.6" cy="74.2" r="0.95" fill="#ffffff" stroke="none" />
+    </g>
+
+    <!-- 开心期待的 ω 小嘴与胡须 -->
+    <path d="M 90 86 Q 93 89.5 96 86 Q 99 89.5 102 86" fill="none" stroke-width="2" />
+    <line x1="63" y1="80" x2="71" y2="79.5" stroke-width="2.1" />
+    <line x1="64" y1="84.5" x2="72" y2="83.5" stroke-width="2.1" />
+    <line x1="120" y1="83" x2="131" y2="85" stroke-width="2.1" />
+    <line x1="119" y1="88" x2="130" y2="91" stroke-width="2.1" />
+
+    <!-- 稳住身体的右前爪与后腿折线 -->
+    <path d="M 103 120 A 6.2 6.2 0 0 1 115 120" fill="none" stroke-width="2.5" />
+    <path d="M 139 120 C 139 110, 144 106, 151 106" fill="none" stroke-width="2.5" />
+
+    <!-- 自然抬起拍打小鱼的左前爪（从左肩伸出，圆润猫爪带爪缝，不遮胡须） -->
+    <path data-motion="WAND_PAW" d="M 80 114 C 69 110, 61 103, 55.5 95 C 53 91, 56.5 86.5, 61.5 88.5 C 66.5 90.5, 72 96, 80 103" stroke-width="2.6" />
+    <path data-motion="WAND_PAW" d="M 57 90.5 L 60 93 M 60 88.5 L 63 91" fill="none" stroke-width="1.6" />
+
+    <!-- 逗猫棒：弯杆受重力在杆尖微垂，细绳从小鱼正上方垂直自然下垂，随杆尖如钟摆般摆动 -->
+    <path data-motion="WAND_ROD" d="M33 21C40.8 21.1 48.1 23.15 53 28" fill="none" stroke-width="2.6" />
+    <circle data-motion="WAND_ROD" cx="53" cy="28" r="1.4" fill="#424242" stroke="none" />
+    <line data-motion="WAND_LURE" x1="53" y1="28" x2="53" y2="44" fill="none" stroke-width="1.7" stroke-dasharray="3 3" />
+    <!-- 小鱼干：重心竖直垂于绳下，尾鳍在上、鱼头朝下 -->
+    <path data-motion="WAND_LURE" d="M53 44C55 44 57.2 42.4 58.1 43.5C58.7 45.4 55.7 48.7 52.9 50C55.4 55.3 55.8 60.1 54.6 64.8C53.2 70.1 49.7 72.4 45.8 71.5C41.5 70.5 40.1 66 41.5 61C42.7 56.7 46.1 52.7 49.8 49.4C47.6 46.8 46.4 43.3 47.9 41.5C49.6 41.2 51.2 43.7 53 44Z" stroke-width="2.2" />
+    <path data-motion="WAND_LURE" d="M41.7 60.8Q48.6 59.5 54.6 64.8" fill="none" stroke-width="1.5" />
+    <circle data-motion="WAND_LURE" cx="45" cy="65.2" r="1.35" fill="#424242" stroke="none" />
+    <!-- 轻微钟摆晃动弧线 -->
+    <path data-motion="WAND_LURE" d="M38.1 57.1Q35.5 60.7 36.3 65.1" fill="none" stroke-width="1.5" />
+  </g>
+</svg>

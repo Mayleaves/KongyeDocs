@@ -56,9 +56,11 @@ internal object CloudSyncRegression {
         MockDav(fullPaths=true).use { server ->
             val url="http://127.0.0.1:${server.port}/"
             fun configured() { Settings.updateBackup { it.copy(cloudSync=true,davUrl=url,davUser="synthetic",davPassword="synthetic",allowInsecureDav=true,vaultPassword=password) } }
+            var observed=CloudSync.status.value
             suspend fun sync(ctx: Context,success: Boolean=true) {
                 configured(); CloudSync.run(ctx)
-                if(success) check(!CloudSync.status.value.message.startsWith("同步失败")) { CloudSync.status.value.message }
+                observed=CloudSync.status.value
+                if(success) check(observed.lastSuccess>0 && !observed.message.startsWith("同步失败")) { observed.message }
                 AutoBackup.flushVaultBackups(ctx)
                 offline()
             }
@@ -91,13 +93,13 @@ internal object CloudSyncRegression {
                 activate(b); sync(b)
                 activate(a); offline(); VaultStore.save(VaultStore.get(id)!!.copy(password="concurrent-a")); sync(a)
                 activate(b); offline(); VaultStore.save(VaultStore.get(id)!!.copy(password="concurrent-b")); sync(b)
-                val conflict=CloudSync.status.value.conflicts.single { it.kind=="vault" && it.id==id }
+                val conflict=observed.conflicts.single { it.kind=="vault" && it.id==id }
                 check(conflict.versions.size==2)
                 configured()
                 val chosen=conflict.versions.single { CloudSync.preview(b,conflict,it.revision)?.jsonObject?.get("password")?.jsonPrimitive?.content=="concurrent-a" }
                 CloudSync.resolveLocal(b,conflict,chosen.revision); sync(b)
                 activate(a); sync(a)
-                check(VaultStore.get(id)?.password=="concurrent-a" && CloudSync.status.value.conflicts.none { it.id==id })
+                check(VaultStore.get(id)?.password=="concurrent-a" && observed.conflicts.none { it.id==id })
                 pass("same-password-concurrent-edits-keep-both-versions-and-explicit-resolution-propagates")
 
                 VaultStore.delete(other); sync(a)
@@ -112,12 +114,12 @@ internal object CloudSyncRegression {
                 activate(b); offline()
                 Repository.saveDoc(doc.id,"B的文档",DocContent(listOf(Block(text="B离线文字"))))
                 sync(b)
-                val docConflict=CloudSync.status.value.conflicts.single { it.kind=="docs" && it.id==doc.id }
+                val docConflict=observed.conflicts.single { it.kind=="docs" && it.id==doc.id }
                 check(docConflict.versions.size==2)
                 configured(); val choice=docConflict.versions.single { CloudSync.preview(b,docConflict,it.revision)?.jsonObject?.get("item")?.jsonObject?.get("title")?.jsonPrimitive?.content=="B的文档" }
                 CloudSync.resolveLocal(b,docConflict,choice.revision); sync(b)
                 activate(a); sync(a)
-                check(CloudSync.status.value.conflicts.none { it.kind=="docs" && it.id==doc.id })
+                check(observed.conflicts.none { it.kind=="docs" && it.id==doc.id })
                 check(Repository.versions(doc.id).isNotEmpty())
                 Repository.destroy(doc.id); sync(a)
                 activate(b); sync(b)
@@ -126,7 +128,7 @@ internal object CloudSyncRegression {
 
                 VaultStore.save(VaultEntry(type=VaultType.PASSWORD,name="断网上传",password="retry-value"))
                 server.rejectPut.set(true); sync(b,success=false)
-                check(CloudSync.status.value.message.startsWith("同步失败"))
+                check(observed.message.startsWith("同步失败"))
                 server.rejectPut.set(false); sync(b)
                 activate(a); sync(a)
                 check(VaultStore.entries.value.any { it.password=="retry-value" })
@@ -145,6 +147,7 @@ internal object CloudSyncRegression {
                 val custom=VaultStore.get(saved.id)!!
                 check(custom.accountLabel=="登录名" && custom.passwordLabel=="登录密钥" && custom.fields.any { it.label=="我的邮箱" })
                 pass("chinese-and-latin-alphabet-buckets-and-autofill-custom-field-labels-roundtrip")
+                SyncSafetyRegression.run(inst, fixture("safety-a"), fixture("safety-b"), fixture("safety-c"), pass)
             } finally {
                 running.set(false)
                 Settings.init(context); Repository.init(context)

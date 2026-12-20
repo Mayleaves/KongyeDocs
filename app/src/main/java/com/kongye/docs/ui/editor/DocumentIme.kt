@@ -45,9 +45,19 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
     var shiftHeld = false
     var batchDepth = 0
     var nativeEpoch = -1
+    // Only a preedit that actually edited the document has an undo checkpoint.
+    // A selection change or another edit ends that typing group.
+    private var typedCompositionEpoch = -1
+    private var typedCompositionVersion = -1
     private var directed: Pair<SelectionPoint, SelectionPoint>? = null
     val available get() = active && editor.bodyInputActive && !editor.titleFocused &&
         editor.focusedCell == null && editor.commentDraft == null && editor.commentView == null && !editor.findMode
+
+    private fun inputBlock() = editor.pendingFocus?.let { pending ->
+        editor.blocks.firstOrNull { it.id==pending.blockId }
+    } ?: editor.focused
+
+    fun hasComposition() = !editor.selection.active && inputBlock()?.value?.composition != null
 
     fun snapshot(): Snapshot {
         val text = StringBuilder()
@@ -62,7 +72,7 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
         val direction = directed?.takeIf { (a,b) -> range != null &&
             setOf(a,b) == setOf(range.start,range.end) }
         val pending=editor.pendingFocus
-        val focused = pending?.let { p -> editor.blocks.firstOrNull { it.id==p.blockId } } ?: editor.focused
+        val focused = inputBlock()
         val pendingPosition=pending?.takeIf { it.blockId==focused?.id && focused.type.isText }?.pos
         val start = if(editor.imageCaret!=null && range==null) offset(editor.imageCaret!!) else if (range != null) offset(direction?.first ?: range.start)
             else focused?.let { offset(SelectionPoint(it.id,pendingPosition ?: it.value.selection.start)) } ?: 0
@@ -83,15 +93,18 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
     }
 
     fun finishComposition(): Boolean {
+        typedCompositionEpoch = -1
         val composing=editor.blocks.filter { it.type.isText && it.value.composition != null }
         composing.forEach { it.value = it.value.copy(composition = null) }
         if(composing.isNotEmpty()) editor.invalidateImeCallbacks()
         return true
     }
 
-    fun select(start: Int, end: Int): Boolean {
+    fun select(start: Int, end: Int, allowEcho: Boolean = false): Boolean {
         if (start < 0 || end < 0) return false
         val state = snapshot()
+        // Some IMEs echo updateSelection while a candidate is still pending.
+        if (allowEcho && start==end && start==state.start && end==state.end && hasComposition()) return true
         val a = state.point(start,images=start==end) ?: return false
         val b = state.point(end,images=start==end) ?: return false
         if (editor.selection.range?.let { setOf(it.start,it.end)==setOf(a,b) }==true) {
@@ -136,10 +149,20 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
         }
         val insertion = text?.toString().orEmpty().replace(ZWS,"")
         directed = null
-        if(editor.imageCaret!=null) return editor.insertAtImageCaret(insertion,composing)
+        val previousVersion=editor.version
+        val continuing=typedCompositionEpoch==editor.inputEpoch && typedCompositionVersion==previousVersion && hasComposition()
+        fun trackComposition() {
+            // Re-sending existing text after setComposingRegion does not create a checkpoint.
+            val recorded=continuing || editor.version!=previousVersion
+            typedCompositionEpoch=if(composing && recorded && hasComposition()) editor.inputEpoch else -1
+            typedCompositionVersion=editor.version
+        }
+        if(editor.imageCaret!=null) {
+            return editor.insertAtImageCaret(insertion,composing).also { if(it) trackComposition() }
+        }
         if (editor.selection.active) {
             editor.selection.replace(insertion)
-            val target = editor.pendingFocus?.let { focus -> editor.blocks.firstOrNull { it.id == focus.blockId } } ?: editor.focused
+            val target = inputBlock()
             if (composing && !insertion.contains('\n') && target != null && insertion.isNotEmpty()) {
                 val end = target.value.selection.end
                 target.value = target.value.copy(composition = TextRange((end - insertion.length).coerceAtLeast(1),end))
@@ -153,7 +176,8 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
             val next = old.text.replaceRange(from,to,insertion)
             val caret = (if (cursor > 0) from + insertion.length + cursor - 1 else from + cursor).coerceIn(1,next.length)
             val composition = if (composing && insertion.isNotEmpty()) TextRange(from,from + insertion.length) else null
-            editor.onValueChange(block,TextFieldValue(next,TextRange(caret),composition))
+            editor.onValueChange(block,TextFieldValue(next,TextRange(caret),composition),
+                continuingComposition=continuing)
         }
         if(handoff!=null && editor.pendingFocus==handoff) {
             editor.focused?.takeIf { it.id==handoff.blockId && it.type.isText }?.let { target ->
@@ -161,6 +185,7 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
             }
         }
         editor.invalidateImeCallbacks()
+        trackComposition()
         return true
     }
 

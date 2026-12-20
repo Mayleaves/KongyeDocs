@@ -66,7 +66,8 @@ object DurableFiles {
         return result
     }
 
-    /** Caller must serialize all access. An interrupted operation is rolled back before loading data. */
+    /** Vault and documents share a journal even though their store locks are independent. */
+    @Synchronized
     fun transaction(root: File, changes: Map<String, ByteArray>) {
         recover(root)
         val txn = File(root, ".transaction")
@@ -96,6 +97,7 @@ object DurableFiles {
         txn.deleteRecursively()
     }
 
+    @Synchronized
     fun recover(root: File) {
         val txn = File(root, ".transaction")
         if (!txn.exists()) return

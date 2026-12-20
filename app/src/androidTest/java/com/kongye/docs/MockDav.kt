@@ -21,6 +21,9 @@ class MockDav(
     val tamper=AtomicBoolean(false)
     val deletes=AtomicInteger(0)
     val rejectPut=AtomicBoolean(false)
+    val omitEtag=AtomicBoolean(false)
+    val failConditionalAt=AtomicInteger(0)
+    val conditionalPuts=AtomicInteger(0)
     val rejectDelete=AtomicBoolean(false)
     private val running=AtomicBoolean(true)
     private val worker=thread(isDaemon=true,name="Synthetic-DAV") {
@@ -47,10 +50,20 @@ class MockDav(
         val key=if(fullPaths) path else name
         requests += request[0] to path
         beforeResponse(request[0])
+        fun etag()=files[key]?.let { "\""+com.kongye.docs.data.BackupCodec.sha(it)+"\"" }
         var code=200
         val data=when(request[0]) {
             "MKCOL" -> { code=405; byteArrayOf() }
-            "PUT" -> { if(rejectPut.get()) code=503 else { files[key]=body; code=201 }; byteArrayOf() }
+            "PUT" -> {
+                val match=headers["if-match"]
+                code=when {
+                    rejectPut.get() -> 503
+                    match!=null && (match!=etag() || conditionalPuts.incrementAndGet()==failConditionalAt.get()) -> 412
+                    headers["if-none-match"]=="*" && files.containsKey(key) -> 412
+                    else -> { files[key]=body; 201 }
+                }
+                byteArrayOf()
+            }
             "GET" -> if(tamper.get()) "CORRUPTED".toByteArray() else files[key] ?: byteArrayOf()
             "DELETE" -> { if(rejectDelete.get()) code=403 else { files.remove(key); deletes.incrementAndGet() }; byteArrayOf() }
             "PROPFIND" -> {
@@ -64,7 +77,8 @@ class MockDav(
             else -> error("Unexpected request")
         }
         socket.getOutputStream().apply {
-            write("HTTP/1.1 $code OK\r\nContent-Length: ${data.size}\r\nConnection: close\r\nContent-Type: application/json; charset=utf-8\r\n\r\n".toByteArray())
+            val version=if(omitEtag.get()) "" else etag()?.let { "ETag: $it\r\n" }.orEmpty()
+            write("HTTP/1.1 $code OK\r\n${version}Content-Length: ${data.size}\r\nConnection: close\r\nContent-Type: application/json; charset=utf-8\r\n\r\n".toByteArray())
             write(data); flush()
         }
     }

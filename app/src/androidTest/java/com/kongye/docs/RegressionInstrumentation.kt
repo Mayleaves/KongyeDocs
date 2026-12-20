@@ -18,6 +18,7 @@ class RegressionInstrumentation : Instrumentation() {
     private var onlyUpdateStatus=false
     private var onlyV213=false
     private var onlyCats=false
+    private var onlyCatMotion=false
     private var onlyUi=false
     private var onlyEditor=false
     private var manualKeyboard=false
@@ -57,9 +58,14 @@ class RegressionInstrumentation : Instrumentation() {
     private var onlySaveUi=false
     private var onlySortUi=false
     private var onlyCloudSync=false
+    private var onlySyncUi=false
     private var foregroundToastCats=false
     private var editor34Args: Bundle?=null
-    override fun onCreate(arguments: Bundle?) { credentialSave=arguments?.getString("only")=="credential-save"; visual379=arguments?.getString("only")=="visual379"; visual378=arguments?.getString("only")=="visual378"; onlySortUi=arguments?.getString("only")=="vault-sort"; onlySaveUi=arguments?.getString("only")=="save-preview"; newVaultUi=onlySortUi || onlySaveUi || arguments?.getString("only")=="new-vault-ui"; onlyCloudSync=arguments?.getString("only")=="cloud-sync"; foregroundToastCats=arguments?.getString("only")=="foreground-toast-cats"; editor3512Mode=arguments?.getString("only")?.takeIf { it in listOf("editor3512","editor3512-panel","editor3512-choice") }; onlyVaultChangeBackups=arguments?.getString("only")=="vault-change-backups"; onlyFixedDav=arguments?.getString("only")=="fixed-dav"; onlyUpdateStatus=arguments?.getString("only")=="update-status"; onlyAssociations=arguments?.getString("only") in listOf("associations","association-ui"); onlyAssociationUi=arguments?.getString("only")=="association-ui"; v35Mode=arguments?.getString("only")?.takeIf { it in listOf("v35","v35-history","v35-generator") }; onlyAutofillProbe=arguments?.getString("only")=="autofill-probe"; onlyManualPassword=arguments?.getString("only")=="manual-password"; if(arguments?.getString("only")=="editor34") editor34Args=arguments; if(arguments?.getString("only")=="ime-probe") probeArgs=arguments; onlyImageParagraph=arguments?.getString("only")=="image-paragraph"; universalIme=arguments?.getString("only")?.takeIf { it in listOf("universal-ime","universal-actual","ime-typing") }; keyboardProtocol=arguments?.getString("only")?.takeIf { it in listOf("keyboard-protocol","keyboard-actual") }; onlyKongyeClipboard=arguments?.getString("only")=="kongye-clipboard"; onlySelectionClipboard=arguments?.getString("only")=="selection-clipboard"; onlyActualIme=arguments?.getString("only")=="actual-ime"; onlyCursorHandles=arguments?.getString("only")=="cursor-handles"; onlyCursor=arguments?.getString("only")=="cursor"; onlyV226=arguments?.getString("only")=="v226"; onlyV300Data=arguments?.getString("only")=="v3-data"; onlyV300=arguments?.getString("only")=="v3" || onlyV300Data; onlyV33=arguments?.getString("only")=="v33"; onlyV33Ui=arguments?.getString("only")=="v33-ui"; onlyV225=arguments?.getString("only")=="v225"; onlyV224=arguments?.getString("only")=="v224"; onlyV223=arguments?.getString("only")=="v223"; onlyToolbarCustomize=arguments?.getString("only")=="toolbar-customize"; onlyCommentHandoff=arguments?.getString("only")=="comment-handoff"; onlyV217=arguments?.getString("only")=="v217"; onlyDock=arguments?.getString("only")=="dock"; onlyV215=arguments?.getString("only")=="v215"; onlyV214=arguments?.getString("only")=="v214"; onlyV213=arguments?.getString("only")=="v213"; onlyCats=arguments?.getString("only")=="cats"; editorModels=arguments?.getString("only")=="editor-models"; if(arguments?.getString("only")=="verify-backups") verifyPaths=arguments.getString("before")!! to arguments.getString("after")!!; manualKeyboard=arguments?.getString("only")=="keyboard"; onlyUi=arguments?.getString("only")=="ui"; onlyEditor=arguments?.getString("only")=="editor"; super.onCreate(arguments); start() }
+    private var captureVaultScreenshots=true
+    override fun onCreate(arguments: Bundle?) {
+        onlyCatMotion=arguments?.getString("only")=="cat-motion"
+        captureVaultScreenshots=arguments?.getString("noScreenshots")!="true"
+        credentialSave=arguments?.getString("only")=="credential-save"; visual379=arguments?.getString("only")=="visual379"; visual378=arguments?.getString("only")=="visual378"; onlySortUi=arguments?.getString("only")=="vault-sort"; onlySaveUi=arguments?.getString("only")=="save-preview"; onlySyncUi=arguments?.getString("only")=="sync-ui"; newVaultUi=onlySyncUi || onlySortUi || onlySaveUi || arguments?.getString("only")=="new-vault-ui"; onlyCloudSync=arguments?.getString("only")=="cloud-sync"; foregroundToastCats=arguments?.getString("only")=="foreground-toast-cats"; editor3512Mode=arguments?.getString("only")?.takeIf { it in listOf("editor3512","editor3512-panel","editor3512-choice") }; onlyVaultChangeBackups=arguments?.getString("only")=="vault-change-backups"; onlyFixedDav=arguments?.getString("only")=="fixed-dav"; onlyUpdateStatus=arguments?.getString("only")=="update-status"; onlyAssociations=arguments?.getString("only") in listOf("associations","association-ui"); onlyAssociationUi=arguments?.getString("only")=="association-ui"; v35Mode=arguments?.getString("only")?.takeIf { it in listOf("v35","v35-history","v35-generator") }; onlyAutofillProbe=arguments?.getString("only")=="autofill-probe"; onlyManualPassword=arguments?.getString("only")=="manual-password"; if(arguments?.getString("only")=="editor34") editor34Args=arguments; if(arguments?.getString("only")=="ime-probe") probeArgs=arguments; onlyImageParagraph=arguments?.getString("only")=="image-paragraph"; universalIme=arguments?.getString("only")?.takeIf { it in listOf("universal-ime","universal-actual","ime-typing","pinyin") }; keyboardProtocol=arguments?.getString("only")?.takeIf { it in listOf("keyboard-protocol","keyboard-actual") }; onlyKongyeClipboard=arguments?.getString("only")=="kongye-clipboard"; onlySelectionClipboard=arguments?.getString("only")=="selection-clipboard"; onlyActualIme=arguments?.getString("only")=="actual-ime"; onlyCursorHandles=arguments?.getString("only")=="cursor-handles"; onlyCursor=arguments?.getString("only")=="cursor"; onlyV226=arguments?.getString("only")=="v226"; onlyV300Data=arguments?.getString("only")=="v3-data"; onlyV300=arguments?.getString("only")=="v3" || onlyV300Data; onlyV33=arguments?.getString("only")=="v33"; onlyV33Ui=arguments?.getString("only")=="v33-ui"; onlyV225=arguments?.getString("only")=="v225"; onlyV224=arguments?.getString("only")=="v224"; onlyV223=arguments?.getString("only")=="v223"; onlyToolbarCustomize=arguments?.getString("only")=="toolbar-customize"; onlyCommentHandoff=arguments?.getString("only")=="comment-handoff"; onlyV217=arguments?.getString("only")=="v217"; onlyDock=arguments?.getString("only")=="dock"; onlyV215=arguments?.getString("only")=="v215"; onlyV214=arguments?.getString("only")=="v214"; onlyV213=arguments?.getString("only")=="v213"; onlyCats=arguments?.getString("only")=="cats"; editorModels=arguments?.getString("only")=="editor-models"; if(arguments?.getString("only")=="verify-backups") verifyPaths=arguments.getString("before")!! to arguments.getString("after")!!; manualKeyboard=arguments?.getString("only")=="keyboard"; onlyUi=arguments?.getString("only")=="ui"; onlyEditor=arguments?.getString("only")=="editor"; super.onCreate(arguments); start() }
     private fun report(code: Int,bundle: Bundle) {
         File(targetContext.cacheDir,"regression-progress.txt").appendText(bundle.getString("stream").orEmpty())
         sendStatus(code,bundle)
@@ -73,7 +79,7 @@ class RegressionInstrumentation : Instrumentation() {
             if(credentialSave) {
                 val check: (String)->Unit = { name -> passed++; report(0,Bundle().apply { putString("stream","PASS $name\n") }) }
                 CredentialCaptureRegression.run(check)
-                NewVaultUiRegression.run(this,saveOnly=true,pass=check)
+                NewVaultUiRegression.run(this,saveOnly=true,captureScreenshots=captureVaultScreenshots,pass=check)
                 finish(Activity.RESULT_OK,Bundle().apply { putString("stream","ALL $passed CREDENTIAL SAVE CHECKS PASSED\n") }); return
             }
             if(visual379) {
@@ -85,7 +91,7 @@ class RegressionInstrumentation : Instrumentation() {
                 finish(Activity.RESULT_OK,Bundle().apply { putString("stream","ALL $passed VISUAL CHECKS PASSED\n") }); return
             }
             if(newVaultUi) {
-                NewVaultUiRegression.run(this,saveOnly=onlySaveUi,sortOnly=onlySortUi) { name -> passed++; report(0,Bundle().apply { putString("stream","PASS $name\n") }) }
+                NewVaultUiRegression.run(this,saveOnly=onlySaveUi,sortOnly=onlySortUi,syncOnly=onlySyncUi,captureScreenshots=captureVaultScreenshots) { name -> passed++; report(0,Bundle().apply { putString("stream","PASS $name\n") }) }
                 finish(Activity.RESULT_OK,Bundle().apply { putString("stream","ALL $passed NEW VAULT UI CHECKS PASSED\n") })
                 return
             }
@@ -189,7 +195,7 @@ class RegressionInstrumentation : Instrumentation() {
                 return
             }
             if(universalIme != null) {
-                UniversalImeRegression.run(this,targetContext,actual=universalIme=="universal-actual",typingOnly=universalIme=="ime-typing") { name -> passed++; report(0,Bundle().apply { putString("stream","PASS $name\n") }) }
+                UniversalImeRegression.run(this,targetContext,actual=universalIme=="universal-actual",typingOnly=universalIme=="ime-typing",pinyinOnly=universalIme=="pinyin") { name -> passed++; report(0,Bundle().apply { putString("stream","PASS $name\n") }) }
                 finish(Activity.RESULT_OK,Bundle().apply { putString("stream","ALL $passed UNIVERSAL IME CHECKS PASSED\n") })
                 return
             }
@@ -281,6 +287,11 @@ class RegressionInstrumentation : Instrumentation() {
             if(onlyV213) {
                 V213Regression.run(this,targetContext) { name -> passed++; report(0,Bundle().apply { putString("stream","PASS $name\n") }) }
                 finish(Activity.RESULT_OK,Bundle().apply { putString("stream","ALL $passed V2.13 TESTS PASSED\n") })
+                return
+            }
+            if(onlyCatMotion) {
+                CatMotionRegression.run(targetContext) { name -> passed++; report(0,Bundle().apply { putString("stream","PASS $name\n") }) }
+                finish(Activity.RESULT_OK,Bundle().apply { putString("stream","ALL $passed CAT MOTION CHECKS PASSED\n") })
                 return
             }
             if(onlyCats) {

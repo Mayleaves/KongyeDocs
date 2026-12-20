@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
 import com.kongye.docs.data.*
 import com.kongye.docs.ui.*
@@ -25,7 +22,6 @@ import com.kongye.docs.ui.home.*
 import com.kongye.docs.ui.theme.KongyeTheme
 import com.kongye.docs.util.DocumentFonts
 import java.io.File
-import kotlin.math.abs
 
 internal object Visual378Regression {
     fun run(inst: Instrumentation,pass: (String)->Unit) {
@@ -66,39 +62,8 @@ internal object Visual378Regression {
                 Settings.init(fixture); Repository.init(fixture)
                 Repository.items.value.toList().forEach { Repository.destroy(it.id) }
             }
+            // Also renders snore at three timestamps and verifies each Z while the mouth stays fixed.
             CatMotionRegression.run(context,pass)
-            val art=loadCatArtwork(context.resources,R.raw.cat_snore)
-            check(art.parts.count { it.effect==CatArtEffect.BUBBLE }==2)
-            check(art.parts.count { it.effect in listOf(CatArtEffect.Z1,CatArtEffect.Z2,CatArtEffect.Z3) }==3)
-            CatArtEffect.entries.filter { it!=CatArtEffect.NONE }.forEach { effect ->
-                val frames=(0..340).map { effect.frame(it/100f) }
-                check(frames.maxOf { it.scale }>1.25f && frames.minOf { it.alpha }<.02f && frames.maxOf { it.alpha }>.99f)
-                check(abs(effect.frame(.5f).alpha-effect.frame(3.9f).alpha)<.001f)
-            }
-            pass("sleep-bubble-and-three-Z-effects-grow-and-fade-in-repeating-cycles")
-            fun sleepFrame(seconds: Float): Bitmap {
-                val bitmap=Bitmap.createBitmap(816,780,Bitmap.Config.ARGB_8888)
-                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
-                    androidx.compose.ui.unit.Density(1f),androidx.compose.ui.unit.LayoutDirection.Ltr,
-                    androidx.compose.ui.graphics.Canvas(bitmap.asImageBitmap()),androidx.compose.ui.geometry.Size(816f,780f)) {
-                    drawRect(Color.White)
-                    withTransform({ scale(6f,6f,pivot=androidx.compose.ui.geometry.Offset.Zero); translate(-6f,-16f) }) {
-                        drawCatArtwork(art,120f,0f,Color(0xff262626),Color.White,seconds)
-                    }
-                }
-                return bitmap
-            }
-            val effectBefore=sleepFrame(1.2f); val effectAfter=sleepFrame(2.9f)
-            var effectPixels=0
-            for(y in 0 until effectBefore.height) for(x in 0 until effectBefore.width) if(effectBefore.getPixel(x,y)!=effectAfter.getPixel(x,y)) effectPixels++
-            check(effectPixels>80) { "Bubble and Z effects did not render" }
-            for(y in 88..98) for(x in 112..150) {
-                val px=((art.bodyLeft+art.bodyScale*x-6f)*6).toInt()
-                val py=((103f-120f*art.bodyScale+art.bodyScale*y-16f)*6).toInt()
-                check(effectBefore.getPixel(px,py)==effectAfter.getPixel(px,py)) { "Sleep body changed with bubble animation" }
-            }
-            save(effectBefore,"snore-effect-before.png"); save(effectAfter,"snore-effect-after.png")
-            pass("rendered-bubble-and-Z-change-while-cat-body-pixels-remain-fixed")
             val phrase="空叶文档 Bold"
             fun fontImage(face: Typeface): Bitmap {
                 val bitmap=Bitmap.createBitmap(720,110,Bitmap.Config.ARGB_8888)

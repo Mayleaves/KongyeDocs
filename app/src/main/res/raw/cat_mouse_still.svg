@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="360" height="240">
+  <defs>
+    <clipPath id="left-eye-hunt">
+      <ellipse cx="83.5" cy="83.5" rx="7.6" ry="4.5" transform="rotate(10 83.5 83.5)" />
+    </clipPath>
+    <clipPath id="right-eye-hunt">
+      <ellipse cx="108.5" cy="83.5" rx="7.6" ry="4.5" transform="rotate(-10 108.5 83.5)" />
+    </clipPath>
+  </defs>
+
+  <g fill="#ffffff" stroke="#424242" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+
+    <!-- 玩具小老鼠：完全留在画布左侧地面，圆耳尖嘴卷尾巴 -->
+    <path data-motion="MOUSE_TOY" d="M55.4 118.4C59.8 115.4 56.6 111 59 108.2C60.8 106.1 64.7 107.6 63.1 110.1" fill="none" stroke-width="1.9" />
+    <path data-motion="MOUSE_TOY" d="M33.8 122.1C37.4 119.5 38.1 116.1 44.3 113.5C50.9 110.6 57.4 113 58.5 118.7C59.3 123.3 55.1 125 49.4 125C43.2 125.1 37.2 125.4 33.8 122.1Z" stroke-width="2.3" />
+    <path data-motion="MOUSE_TOY" d="M42.8 115.5C39.9 114.4 40.4 109.7 43.6 108.4C47.9 106.6 51.4 111.7 48.2 115.2" stroke-width="2.1" />
+    <circle data-motion="MOUSE_TOY" cx="33.5" cy="122" r="1.35" fill="#424242" stroke="none" />
+    <circle data-motion="MOUSE_TOY" cx="40.7" cy="119.7" r="1.2" fill="#424242" stroke="none" />
+    <line data-motion="MOUSE_TOY" x1="35.1" y1="121.5" x2="31" y2="119.4" stroke-width="1.3" />
+    <line data-motion="MOUSE_TOY" x1="35.1" y1="122.7" x2="31.2" y2="124" stroke-width="1.3" />
+    <path data-motion="MOUSE_TOY" d="M44 111.4Q45.4 110.3 46.1 112.1" fill="none" stroke-width="1.5" />
+
+    <!-- 蓄势翘起的蓬松大尾巴（流畅上扬，完全留在右边界内） -->
+    <path d="M166 109C178.38 103.16 182.87 96.62 174.86 88.72L179.66 89C181.12 82.5 177.95 76.49 178.2 69.01L181.6 72.11C184.51 67.31 187.52 63.37 191.73 60.75Q192.46 64.07 194.8 65.69L200.93 64.89Q200.52 70.46 202.96 74.6L206.28 74.12C207.26 80.36 206.4 85.82 204.1 91.9L208.3 89.1C206.8 98.2 201.3 105 194.4 108L198.6 109C190.8 115.5 180 119.6 164 117Z" />
+
+    <!-- 猫咪轮廓（与常规坐姿完全一致的身体比例，重心落在 y=125） -->
+    <path data-role="body" d="M 68 45 L 84 60 Q 95 54 108 60 L 124 45 L 123 73 L 130 76 L 126 81 C 149 81, 163 91, 168 105 L 172 106 L 168 114 L 172 120 L 166 125 L 79 125 C 73.6 125 67.7 124.9 67.7 123.69 C 67.7 123.02 71.16 121.97 71.16 121.19 C 71.16 120.59 65.15 120.02 65.15 118.14 C 65.15 117.25 69.77 118.2 69.37 116.73 C 68.92 115.08 68.11 113.68 68.16611 112.05264 C 68.5978 109.6802 68.539 107.247 68 105 C 66 99, 68 93, 70 88 L 64 84 L 69 78 Z" />
+
+    <!-- 耳廓内侧线条 -->
+    <line x1="74" y1="56" x2="81" y2="66" stroke-width="2" />
+    <line x1="118" y1="56" x2="110" y2="66" stroke-width="2" />
+
+    <!-- 专注盯着小老鼠的猫眼（竖瞳微微望向左下方） -->
+    <ellipse cx="83.5" cy="83.5" rx="7.6" ry="4.5" transform="rotate(10 83.5 83.5)" stroke-width="2" />
+    <g clip-path="url(#left-eye-hunt)">
+      <ellipse cx="80.5" cy="84.5" rx="1.9" ry="4.2" fill="#424242" stroke="none" />
+      <circle cx="81.6" cy="82.8" r="0.9" fill="#ffffff" stroke="none" />
+    </g>
+    <ellipse cx="108.5" cy="83.5" rx="7.6" ry="4.5" transform="rotate(-10 108.5 83.5)" stroke-width="2" />
+    <g clip-path="url(#right-eye-hunt)">
+      <ellipse cx="105.5" cy="84.5" rx="1.9" ry="4.2" fill="#424242" stroke="none" />
+      <circle cx="106.6" cy="82.8" r="0.9" fill="#ffffff" stroke="none" />
+    </g>
+    <!-- 微微压低的小眉梢，专注又俏皮 -->
+    <path d="M 78 74.5 L 87 76.8" fill="none" stroke-width="1.9" />
+    <path d="M 114 74.5 L 105 76.8" fill="none" stroke-width="1.9" />
+
+    <!-- 嘴巴与胡须 -->
+    <path d="M 91.5 93 L 96 90.5 L 100.5 93" fill="none" stroke-width="2" />
+    <line x1="60" y1="90" x2="70" y2="88" stroke-width="2.1" />
+    <line x1="61" y1="96" x2="71" y2="93" stroke-width="2.1" />
+    <line x1="120" y1="88" x2="131" y2="90" stroke-width="2.1" />
+    <line x1="119" y1="93" x2="130" y2="96" stroke-width="2.1" />
+
+    <!-- 稳住身体的右前爪与后腿折线 -->
+    <path d="M 103 125 A 6.2 6.2 0 0 1 115 125" fill="none" stroke-width="2.5" />
+    <path d="M 139 125 C 139 115, 144 111, 151 111" fill="none" stroke-width="2.5" />
+
+    <!-- 向前伸出轻拍小老鼠的左前爪 -->
+    <path data-motion="MOUSE_PAW" d="M82 115C75.8 115.3 71.8 114.8 66.6 113.4C60.8 111.9 55.1 113.6 54.2 118.1C53.3 122.3 57.3 124.7 62.5 124.9C69.1 125.1 75.7 125.4 82 124.1" stroke-width="2.6" />
+    <path data-motion="MOUSE_PAW" d="M54.9 117Q56.8 116.2 58.5 117.2M54.8 121.1Q56.2 119.9 58 120.2" fill="none" stroke-width="1.5" />
+  </g>
+</svg>

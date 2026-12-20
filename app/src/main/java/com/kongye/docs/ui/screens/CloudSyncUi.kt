@@ -36,7 +36,7 @@ internal object SyncUi { var conflicts by mutableStateOf(false) }
         }
         SettingRow("同步冲突",if(state.conflicts.isEmpty()) "无" else "${state.conflicts.size} 项待处理",last=true) { SyncUi.conflicts=true }
     }
-    Text(if(state.message.isNotEmpty()) state.message else "两台手机使用同一 WebDAV 账号和备份密码。打开应用自动同步，修改后自动上传；并发修改保留双方版本。文档图片一并同步，正在编辑的文档关闭后更新。",
+    Text(if(!s.cloudSync) "开启后，密码、文档和图片将使用同一 WebDAV 账号和备份密码同步。" else if(state.message.isNotEmpty()) state.message else "两台手机使用同一 WebDAV 账号和备份密码。打开应用自动同步，修改后自动上传；并发修改保留双方版本。文档图片一并同步，正在编辑的文档关闭后更新。",
         Modifier.padding(horizontal=20.dp,vertical=8.dp),fontSize=12.sp,color=Kongye.Sub)
     if(password) InputDialog("同步加密密码","","两台手机填写相同的备份密码",password=true,onDismiss={password=false}) { value ->
         if(value.isNotEmpty()) {
@@ -57,6 +57,7 @@ internal object SyncUi { var conflicts by mutableStateOf(false) }
     BottomSheet({SyncUi.conflicts=false}) { dismiss ->
         Text("同步冲突",Modifier.padding(20.dp),fontSize=18.sp,color=Kongye.Ink)
         Text("双方版本均已保留。选择要采用的版本后，其他设备会同步这次选择。",Modifier.padding(horizontal=20.dp),fontSize=13.sp,color=Kongye.Sub)
+        if(state.message.startsWith("处理失败")) Text(state.message,Modifier.padding(horizontal=20.dp),fontSize=13.sp,color=Kongye.Danger)
         Column(Modifier.heightIn(max=460.dp).verticalScroll(rememberScrollState())) {
             if(state.conflicts.isEmpty()) Text("没有待处理的冲突",Modifier.padding(24.dp),color=Kongye.Sub)
             if(current==null) state.conflicts.forEach { conflict ->

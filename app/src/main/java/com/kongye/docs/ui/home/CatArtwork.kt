@@ -1,166 +1,227 @@
 package com.kongye.docs.ui.home
 
 import android.content.res.Resources
+import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import androidx.compose.ui.geometry.Offset
+import android.util.Xml
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.PathParser
-import org.w3c.dom.Element
-import javax.xml.parsers.DocumentBuilderFactory
+import com.kongye.docs.ui.theme.Kongye
+import org.xmlpull.v1.XmlPullParser
 
-/** Keep the supplied vectors intact, including their eye clips and dashed cord. */
-internal class CatArtwork internal constructor(
-    internal val parts: List<CatArtPart>,
-    internal val bodyScale: Float = .6f,
-    internal val bodyLeft: Float = 11f,
-)
-internal data class CatArtPart(val path: Path, val fill: String, val stroke: String, val width: Float,
-    val clip: Path?, val dash: FloatArray?, val motion: CatArtMotion = CatArtMotion.STILL,
-    val role: String = "",val effect: CatArtEffect = CatArtEffect.NONE)
-
-internal data class CatEffectFrame(val scale: Float,val alpha: Float)
-internal enum class CatArtEffect(val x: Float,val y: Float,private val delay: Float=0f) {
-    NONE(0f,0f), BUBBLE(95f,83f), Z1(141f,56f,.25f), Z2(155f,43f,.65f), Z3(170f,27.5f,1.05f);
-    fun frame(seconds: Float): CatEffectFrame {
-        if(this==NONE) return CatEffectFrame(1f,1f)
-        val p=(((seconds-delay)%3.4f+3.4f)%3.4f)/3.4f
-        val alpha=when { p<.1f -> p/.1f; p>.65f -> (1f-p)/.35f; else -> 1f }
-        return CatEffectFrame(if(this==BUBBLE) .6f+1.1f*p else .75f+.55f*p,alpha.coerceIn(0f,1f))
+/** A scene belongs to one LineCat. Paths, paints and animation buffers are reused across frames. */
+internal class CatArtwork(
+    val root: CatNode,
+    val bodyScale: Float = 1f,
+    val bodyLeft: Float = 0f,
+    val ground: Float = 103f,
+) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
 }
 
-/** Only local rigid rotations: the body, size and ground position never animate. */
-internal enum class CatArtMotion(val degrees: Float, val x: Float, val y: Float) {
-    STILL(0f,0f,0f),
-    SLEEP_TAIL(3f,166f,112f),
-    SLEEP_LEFT_PAW(3f,87.5f,120f),
-    SLEEP_RIGHT_PAW(-3f,109f,120f),
-    SLEEP_BUBBLE(0f,95f,83f),
-    WAND_PAW(-8f,80f,108f),
-    WAND_ROD(3.5f,33f,34f),
-    WAND_LURE(10f,53f,28f),
-    MOUSE_TOY(4.5f,47f,124.5f),
-    MOUSE_PAW(-9f,82f,122f);
+internal data class CatNode(
+    val path: Path?,
+    val role: String,
+    val fill: Int,
+    val stroke: Int,
+    val width: Float,
+    val dash: DashPathEffect?,
+    val matrix: Matrix?,
+    val clip: Path?,
+    val opacity: Float,
+    val fillOpacity: Float,
+    val animations: List<CatKeyframes>,
+    val children: List<CatNode>,
+)
 
-    fun matrix(wave: Float): Matrix {
-        val phase=wave.coerceIn(-1f,1f)
-        val local=Matrix().apply { setRotate(degrees*phase,x,y) }
-        // Cord and fish share one pivot at the rod tip and follow the rod rotation.
-        return if(this==WAND_LURE) Matrix().apply { setConcat(WAND_ROD.matrix(phase),local) } else local
+// Only the vector elements used by the packaged cat resources are supported.
+private val transformPattern = Regex("""(rotate|translate|scale)\(([^)]+)\)""")
+private val separator = Regex("[ ,]+")
+private const val CAT_INK = 0xFF424242.toInt()
+private const val WHITE = android.graphics.Color.WHITE
+private const val RED = 0xFFF54A45.toInt()
+
+private fun parseColor(value: String): Int = when (value) {
+    "none" -> 0
+    "#fff", "#ffffff" -> WHITE
+    else -> android.graphics.Color.parseColor(value)
+}
+
+private fun parseTransform(value: String) = Matrix().apply {
+    for (match in transformPattern.findAll(value)) {
+        val v = match.groupValues[2].split(separator).map(String::toFloat)
+        when (match.groupValues[1]) {
+            "translate" -> preTranslate(v[0], v[1])
+            "scale" -> preScale(v[0], v.last())
+            "rotate" -> preRotate(v[0], v[1], v[2])
+        }
+    }
+}
+
+private class CatReader(private val xml: XmlPullParser) {
+    private val clips = mutableMapOf<String, Path>()
+    private fun attr(name: String): String? = xml.getAttributeValue(null, name)
+    private fun number(name: String) = requireNotNull(attr(name)).toFloat()
+
+    private fun shape(): Path? = when (xml.name) {
+        "path" -> PathParser.createPathFromPathData(requireNotNull(attr("d"))).apply {
+            if (attr("fill-rule") == "evenodd") fillType = Path.FillType.EVEN_ODD
+        }
+        "line" -> Path().apply {
+            moveTo(number("x1"), number("y1"))
+            lineTo(number("x2"), number("y2"))
+        }
+        "circle" -> Path().apply { addCircle(number("cx"), number("cy"), number("r"), Path.Direction.CW) }
+        "ellipse" -> Path().apply {
+            val x = number("cx")
+            val y = number("cy")
+            val rx = number("rx")
+            val ry = number("ry")
+            addOval(x - rx, y - ry, x + rx, y + ry, Path.Direction.CW)
+        }
+        else -> null
+    }
+
+    // Read one subtree, leaving the parser on its closing tag. Resolve inherited paint once.
+    fun node(parentFill: Int = CAT_INK, parentStroke: Int = 0, parentWidth: Float = 1f): CatNode {
+        val tag = xml.name
+        val id = attr("id")
+        val path = shape()
+        val role = attr("data-role").orEmpty()
+        val fill = attr("fill")?.let(::parseColor) ?: parentFill
+        val stroke = attr("stroke")?.let(::parseColor) ?: parentStroke
+        val width = attr("stroke-width")?.toFloat() ?: parentWidth
+        val dash = attr("stroke-dasharray")?.let {
+            DashPathEffect(it.split(separator).map(String::toFloat).toFloatArray(), 0f)
+        }
+        val transform = attr("transform")?.let(::parseTransform)
+        val clip = attr("clip-path")?.let { clips.getValue(it.removePrefix("url(#").removeSuffix(")")) }
+        val opacity = attr("opacity")?.toFloat() ?: 1f
+        val fillOpacity = attr("fill-opacity")?.toFloat() ?: 1f
+        val children = mutableListOf<CatNode>()
+        val animations = mutableListOf<CatKeyframes>()
+        while (xml.next() != XmlPullParser.END_TAG) {
+            if (xml.eventType != XmlPullParser.START_TAG) continue
+            when (xml.name) {
+                "animate", "animateTransform" -> {
+                    animations += CatKeyframes(xml)
+                    check(xml.nextTag() == XmlPullParser.END_TAG)
+                }
+                "title", "defs" -> node()
+                else -> children += node(fill, stroke, width)
+            }
+        }
+        if (tag == "clipPath") {
+            clips[requireNotNull(id)] = Path().apply {
+                for (child in children) {
+                    val part = requireNotNull(child.path)
+                    child.matrix?.let { part.transform(it) }
+                    addPath(part)
+                }
+            }
+        }
+        // SVG animateTransform replaces this node's base transform, not its parent's.
+        val matrix = transform?.takeUnless {
+            animations.any { a -> a.property == "rotate" || a.property == "translate" || a.property == "scale" }
+        }
+        return CatNode(path, role, fill, stroke, width, dash, matrix, clip, opacity, fillOpacity, animations, children)
     }
 }
 
 internal fun loadCatArtwork(resources: Resources, id: Int): CatArtwork {
-    val root=resources.openRawResource(id).use {
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it).documentElement
+    val root = resources.openRawResource(id).use { stream ->
+        val xml = Xml.newPullParser()
+        xml.setInput(stream, "UTF-8")
+        xml.nextTag()
+        check(xml.name == "svg")
+        CatReader(xml).node()
     }
-    fun children(e: Element)= (0 until e.childNodes.length).mapNotNull { e.childNodes.item(it) as? Element }
-    fun number(e: Element,name: String)=e.getAttribute(name).toFloatOrNull() ?: 0f
-    fun shape(e: Element): Path? = when(e.tagName) {
-        "path" -> PathParser.createPathFromPathData(e.getAttribute("d"))
-        "line" -> Path().apply { moveTo(number(e,"x1"),number(e,"y1")); lineTo(number(e,"x2"),number(e,"y2")) }
-        "circle", "ellipse" -> {
-            val cx=number(e,"cx"); val cy=number(e,"cy")
-            val rx=number(e,if(e.tagName=="circle") "r" else "rx")
-            val ry=number(e,if(e.tagName=="circle") "r" else "ry")
-            Path().apply { addOval(RectF(cx-rx,cy-ry,cx+rx,cy+ry),Path.Direction.CW) }
-        }
-        else -> null
-    }
-    fun transform(e: Element,parent: Matrix): Matrix {
-        val value=e.getAttribute("transform")
-        val local=Matrix()
-        // These three artwork files use rotations with an explicit pivot.
-        if(value.isNotEmpty()) {
-            val match=requireNotNull(Regex("rotate\\(([^)]+)\\)").matchEntire(value)) { "Unsupported cat SVG transform: $value" }
-            val v=match.groupValues[1].split(Regex("[ ,]+" )).map { it.toFloat() }
-            local.setRotate(v[0],v.getOrElse(1){0f},v.getOrElse(2){0f})
-        }
-        return Matrix().apply { setConcat(parent,local) }
-    }
-    val clips=mutableMapOf<String,Path>()
-    val clipNodes=root.getElementsByTagName("clipPath")
-    for(i in 0 until clipNodes.length) {
-        val e=clipNodes.item(i) as Element
-        val combined=Path()
-        children(e).forEach { child -> shape(child)?.let { p -> p.transform(transform(child,Matrix())); combined.addPath(p) } }
-        clips[e.getAttribute("id")]=combined
-    }
-    val parts=mutableListOf<CatArtPart>()
-    fun visit(e: Element,parentStyle: Map<String,String>,parentMatrix: Matrix,parentClip: Path?) {
-        if(e.tagName in listOf("defs","clipPath")) return
-        val style=parentStyle.toMutableMap()
-        for(name in listOf("fill","stroke","stroke-width","stroke-dasharray"))
-            if(e.hasAttribute(name)) style[name]=e.getAttribute(name)
-        val matrix=transform(e,parentMatrix)
-        val clip=if(e.hasAttribute("clip-path")) {
-            val key=e.getAttribute("clip-path").removePrefix("url(#").removeSuffix(")")
-            Path(clips.getValue(key)).apply { transform(matrix) }
-        } else parentClip
-        shape(e)?.let { path ->
-            path.transform(matrix)
-            val dash=style["stroke-dasharray"]?.split(Regex("[ ,]+"))?.map { it.toFloat() }?.toFloatArray()
-            parts+=CatArtPart(path,style["fill"] ?: "#000000",style["stroke"] ?: "none",
-                style["stroke-width"]?.toFloat() ?: 1f,clip,dash,
-                e.getAttribute("data-motion").takeIf { it.isNotEmpty() }?.let(CatArtMotion::valueOf) ?: CatArtMotion.STILL,
-                e.getAttribute("data-role"),e.getAttribute("data-effect").takeIf { it.isNotEmpty() }?.let(CatArtEffect::valueOf) ?: CatArtEffect.NONE)
-        }
-        children(e).forEach { visit(it,style,matrix,clip) }
-    }
-    visit(root,emptyMap(),Matrix(),null)
-    require(parts.isNotEmpty()) { "Cat SVG contains no artwork" }
-    // Normalize the cat itself, rather than fitting a canvas that also contains toys.
-    // The regular pose in LineCat spans y=39..103 (64 units), with its left at x=30.
-    if(id in listOf(com.kongye.docs.R.raw.cat_wand,com.kongye.docs.R.raw.cat_mouse,com.kongye.docs.R.raw.cat_snore)) {
-        val body=parts.single { it.role=="body" }
-        val bounds=RectF().also { body.path.computeBounds(it,true) }
-        val scale=64f/bounds.height()
-        return CatArtwork(parts,scale,30f-bounds.left*scale)
-    }
-    return CatArtwork(parts)
+    // The three larger drawings mark their body. Fit it alone, leaving the toys free to move
+    // past the edge. The other poses already use the app's 150-unit coordinate system.
+    val body = root.children.single().children.firstOrNull { it.role == "body" }?.path
+        ?: return CatArtwork(root)
+    val bounds = RectF().also { body.computeBounds(it, true) }
+    val scale = 64f / bounds.height()
+    return CatArtwork(root, scale, 30f - bounds.left * scale, bounds.bottom)
 }
 
-internal fun DrawScope.drawCatArtwork(art: CatArtwork, ground: Float, wave: Float, ink: Color, background: Color,seconds: Float=0f) {
-    // 240×160 source: paws at y=120 (sleep/wand) or y=125 (mouse).
-    // Keep the source proportions and the same paw baseline as the regular pose.
-    // Toys may extend to the left of the cat's canvas; they don't shrink the cat.
-    translate(left=art.bodyLeft,top=103f-ground*art.bodyScale) {
-        scale(art.bodyScale,art.bodyScale,pivot=Offset.Zero) {
-                drawIntoCanvas { canvas ->
-                    val native=canvas.nativeCanvas
-                    val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND }
-                    fun color(value: String)=if(value.equals("#ffffff",true) || value=="white") background.toArgb() else ink.toArgb()
-                    val motion=art.parts.map { it.motion }.distinct().associateWith { it.matrix(wave) }
-                    art.parts.forEach { part ->
-                        val save=native.save()
-                        native.concat(motion.getValue(part.motion))
-                        val effect=part.effect.frame(seconds)
-                        native.scale(effect.scale,effect.scale,part.effect.x,part.effect.y)
-                        part.clip?.let { native.clipPath(it) }
-                        if(part.fill!="none") {
-                            paint.style=Paint.Style.FILL; paint.pathEffect=null; paint.color=color(part.fill)
-                            paint.alpha=(paint.alpha*effect.alpha).toInt()
-                            native.drawPath(part.path,paint)
-                        }
-                        if(part.stroke!="none") {
-                            paint.style=Paint.Style.STROKE; paint.color=color(part.stroke); paint.strokeWidth=part.width
-                            paint.alpha=(paint.alpha*effect.alpha).toInt()
-                            paint.pathEffect=part.dash?.let { DashPathEffect(it,0f) }
-                            native.drawPath(part.path,paint)
-                        }
-                        native.restoreToCount(save)
-                    }
-                }
+/** Reuse the four bowl paths and three steam groups when a tap changes the noon pose. */
+internal fun CatArtwork.mealOnly(): CatArtwork {
+    val group = root.children.single()
+    return CatArtwork(group.copy(children = group.children.take(7)))
+}
+
+private fun drawNode(
+    canvas: Canvas, node: CatNode, paint: Paint, seconds: Float,
+    ink: Int, background: Int, danger: Int,
+) {
+    var path = node.path
+    var opacity = node.opacity
+    var fillOpacity = node.fillOpacity
+    val save = canvas.save()
+    node.matrix?.let { canvas.concat(it) }
+    for (i in node.animations.indices) {
+        val track = node.animations[i]
+        when (track.property) {
+            "d" -> path = track.path(seconds)
+            "opacity" -> opacity = track.sample(seconds)[0]
+            "fill-opacity" -> fillOpacity = track.sample(seconds)[0]
+            "translate" -> track.sample(seconds).let { canvas.translate(it[0], it[1]) }
+            "rotate" -> track.sample(seconds).let { canvas.rotate(it[0], it[1], it[2]) }
+            "scale" -> track.sample(seconds).let { canvas.scale(it[0], it.last()) }
         }
+    }
+    if (opacity > 0f) {
+        node.clip?.let { canvas.clipPath(it) }
+        // Group opacity applies to the composited result, particularly during blinks.
+        if (opacity < 1f) canvas.saveLayerAlpha(null, (opacity * 255f + .5f).toInt())
+        fun themed(color: Int) = when (color) {
+            CAT_INK -> ink
+            WHITE -> background
+            RED -> danger
+            else -> color
+        }
+        if (path != null) {
+            if (node.fill != 0 && fillOpacity > 0f) {
+                paint.style = Paint.Style.FILL
+                paint.pathEffect = null
+                paint.color = themed(node.fill)
+                paint.alpha = (fillOpacity * 255f + .5f).toInt()
+                canvas.drawPath(path, paint)
+            }
+            if (node.stroke != 0) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = node.width
+                paint.pathEffect = node.dash
+                paint.color = themed(node.stroke)
+                canvas.drawPath(path, paint)
+            }
+        }
+        for (i in node.children.indices) {
+            drawNode(canvas, node.children[i], paint, seconds, ink, background, danger)
+        }
+    }
+    canvas.restoreToCount(save)
+}
+
+internal fun DrawScope.drawCatArtwork(art: CatArtwork, seconds: Float, ink: Color, background: Color) {
+    drawIntoCanvas {
+        val canvas = it.nativeCanvas
+        val save = canvas.save()
+        canvas.translate(art.bodyLeft, 103f - art.ground * art.bodyScale)
+        canvas.scale(art.bodyScale, art.bodyScale)
+        drawNode(canvas, art.root, art.paint, seconds, ink.toArgb(), background.toArgb(), Kongye.Danger.toArgb())
+        canvas.restoreToCount(save)
     }
 }

@@ -277,7 +277,7 @@ object VaultApi {
             ?: passwords.firstOrNull { it.account == account && sameScope(it) }
     }
 
-    fun saveCredential(context: Context, input: SaveInput): SaveResult {
+    fun saveCredential(context: Context, input: SaveInput): SaveResult = synchronized(VaultStore) {
         val app = input.app
         val domain = input.domain
         val account = input.resolvedAccount

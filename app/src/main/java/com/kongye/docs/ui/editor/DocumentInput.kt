@@ -180,7 +180,7 @@ internal class DocumentInputConnection(target: InputConnection, private val cont
     }
     override fun setSelection(start: Int,end: Int): Boolean = main {
         trace { "setSelection $start $end" }
-        if(bodyInput() && ime!=null) return@main ime.select(start,end).also { ime.notifyIme() }
+        if(bodyInput() && ime!=null) return@main ime.select(start,end,allowEcho=true).also { ime.notifyIme() }
         super.setSelection(start,end)
     }
     override fun performEditorAction(editorAction: Int): Boolean {
@@ -302,19 +302,29 @@ internal class DocumentInputConnection(target: InputConnection, private val cont
         SurroundingText(state.text.substring(from,to),state.start-from,state.end-from,from)
     }
     override fun commitText(text: CharSequence?,newCursorPosition: Int): Boolean = main {
-        trace { "commitText ${shape(text)} cursor=$newCursorPosition body=${bodyInput()} native=${bodyInput() && nativeReady()}" }
-        if(bodyInput() && ime!=null) (if(text!=null && text.isNotEmpty() && text!="\n" && DocumentClipboard.pasteCommitted(context,editor,text)) true else if(nativeReady()) super.commitText(text,newCursorPosition) else ime.insert(text,newCursorPosition,false)).also { ime.notifyIme() }
-        else super.commitText(text,newCursorPosition)
+        if(!bodyInput() || ime==null) return@main super.commitText(text,newCursorPosition)
+        // A reconnected paragraph may report the correct text and caret but have no
+        // composing span. Only the document knows which preedit the candidate replaces.
+        val composing=ime.hasComposition()
+        val native=!composing && nativeReady()
+        trace { "commitText ${shape(text)} cursor=$newCursorPosition body=true composing=$composing native=$native" }
+        when {
+            composing -> ime.insert(text,newCursorPosition,false)
+            !text.isNullOrEmpty() && text!="\n" && DocumentClipboard.pasteCommitted(context,editor,text) -> true
+            native -> super.commitText(text,newCursorPosition)
+            else -> ime.insert(text,newCursorPosition,false)
+        }.also { ime.notifyIme() }
     }
     override fun setComposingText(text: CharSequence?,newCursorPosition: Int): Boolean = main {
-        trace { "setComposingText ${shape(text)} cursor=$newCursorPosition body=${bodyInput()} native=${bodyInput() && nativeReady()}" }
-        if(bodyInput() && ime!=null) (if(nativeReady()) super.setComposingText(text,newCursorPosition) else ime.insert(text,newCursorPosition,true)).also { ime.notifyIme() }
-        else super.setComposingText(text,newCursorPosition)
+        if(!bodyInput() || ime==null) return@main super.setComposingText(text,newCursorPosition)
+        trace { "setComposingText ${shape(text)} cursor=$newCursorPosition body=true native=false" }
+        // Keep the whole composition in the document, including across focus handoffs.
+        ime.insert(text,newCursorPosition,true).also { ime.notifyIme() }
     }
     override fun finishComposingText(): Boolean = main {
         trace { "finishComposingText" }
         if(bodyInput() && ime!=null) {
-            if(nativeReady()) super.finishComposingText()
+            if(!ime.hasComposition() && nativeReady()) super.finishComposingText()
             ime.finishComposition().also { ime.notifyIme() }
         } else super.finishComposingText()
     }

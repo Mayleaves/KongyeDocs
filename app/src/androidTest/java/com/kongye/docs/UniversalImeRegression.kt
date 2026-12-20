@@ -26,7 +26,7 @@ import java.io.File
 
 /** Standard Android calls only: no package-specific input-method commands. */
 object UniversalImeRegression {
-    fun run(instrument: Instrumentation, context: Context, actual: Boolean, typingOnly: Boolean = false, passed: (String) -> Unit) {
+    fun run(instrument: Instrumentation, context: Context, actual: Boolean, typingOnly: Boolean = false, pinyinOnly: Boolean = false, passed: (String) -> Unit) {
         fun <T> main(action: () -> T): T {
             var result: Result<T>? = null
             instrument.runOnMainSync { result=runCatching(action) }
@@ -108,6 +108,133 @@ object UniversalImeRegression {
         try {
             main { activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             Thread.sleep(1600)
+            if(pinyinOnly) {
+                val title="中文候选替换测试"
+                open(title,listOf(Block(text="第一段正文"),Block(text="第二段正文")),"第一段正文")
+                val original=state()
+                fun expect(value: String,label: String) {
+                    settle()
+                    val actual=text()
+                    check(actual==value) { "$label expected <$value> but received <$actual>" }
+                    main { check(editor().title.text==title && editor().blocks.none { it.value.composition!=null }) }
+                }
+                fun replaceAll()=main {
+                    val connection=ic()
+                    check(connection.performContextMenuAction(android.R.id.selectAll))
+                    check(editor().articleSelected)
+                    connection
+                }
+                // Same frame, a settled frame, a reconnect and a slow candidate choice.
+                val delays=listOf(250L,0L,20L,60L,120L,350L,1100L,80L,16L,0L,100L,240L)
+                for((i,ms) in delays.withIndex()) {
+                    val connection=replaceAll()
+                    main {
+                        check(connection.setComposingText("ni",1))
+                        check(editor().blocks.single().text=="ni")
+                        if(ms==0L) check(connection.commitText("你",1))
+                    }
+                    if(ms>0) {
+                        Thread.sleep(ms)
+                        main {
+                            val target=if(i%2==0) connection else ic()
+                            check(target.commitText("你",1))
+                        }
+                    }
+                    expect("你","select-all round $i delay=$ms")
+                    main { editor().undo() }; settle()
+                    check(state()==original) { "Undo failed after round $i delay=$ms" }
+                    if(i==0) {
+                        main { editor().redo() }; expect("你","redo")
+                        main { editor().undo() }; settle(); check(state()==original)
+                    }
+                }
+                passed("pinyin-12-select-all-replacements-across-frames-reconnects-and-single-step-undo")
+
+                val connection=replaceAll()
+                listOf("n","ni","n","ni","nihao").forEach { draft ->
+                    main { check(connection.setComposingText(draft,1,null)) }
+                    settle(); check(text()==draft)
+                }
+                main { check(ic().commitText("你好",1,null)) }
+                expect("你好","API 33 candidate")
+                passed("api33-repeated-composition-shrink-expand-and-reconnect-then-commit")
+
+                val replace=replaceAll()
+                main { check(replace.setComposingText("ni",1)) }
+                settle()
+                main { check(replace.finishComposingText()); check(replace.commitText("你",1)) }
+                expect("ni你","explicit finish preserves literal prefix")
+                val cancel=replaceAll()
+                main { check(cancel.setComposingText("ni",1)) }
+                settle()
+                main { check(cancel.setComposingText("",1)); check(cancel.commitText("新",1)) }
+                expect("新","cancel and start again")
+                passed("explicit-finish-keeps-literal-text-and-empty-composition-cancels")
+
+                val echo=replaceAll()
+                main { check(echo.setComposingText("ni",1)) }
+                settle()
+                main {
+                    val cursor=ic().getExtractedText(ExtractedTextRequest(),0)!!
+                    check(cursor.selectionStart==2 && cursor.selectionEnd==2)
+                    check(ic().setSelection(cursor.selectionStart,cursor.selectionEnd))
+                    check(ic().commitText("你",1))
+                }
+                expect("你","selection echo")
+                passed("echoing-the-current-selection-keeps-the-composing-range")
+
+                if(android.os.Build.VERSION.SDK_INT>=34) {
+                    val append=replaceAll()
+                    main { check(append.setComposingText("ni",1)) }; settle()
+                    main { check(ic().replaceText(2,2,"!",1,null)) }
+                    expect("ni!","explicit insertion at the composing caret")
+                    passed("api34-explicit-insertion-at-caret-is-not-a-selection-echo")
+                }
+
+                val existing=replaceAll()
+                main { check(existing.commitText("甲ni乙",1)) }
+                select(3)
+                Thread.sleep(1100) // Separate this conversion from the preceding typing group.
+                main {
+                    check(ic().setComposingRegion(1,3))
+                    check(ic().setComposingText("ni",1))
+                }
+                settle()
+                main { check(ic().commitText("你",1)) }
+                expect("甲你乙","reconvert existing text")
+                main { editor().undo() }
+                expect("甲ni乙","undo after echoing existing text")
+                main { editor().redo() }
+                expect("甲你乙","redo after echoing existing text")
+                passed("unchanged-preedit-on-existing-text-does-not-suppress-undo")
+
+                val region=replaceAll()
+                main { check(region.commitText("甲ni乙",1)) }; settle()
+                select(3)
+                main { check(ic().setComposingRegion(1,3)) }; settle()
+                main { check(ic().commitText("你",1)) }
+                expect("甲你乙","region after reconnect")
+                select(1,2)
+                main { check(ic().setComposingText("hao",1)) }; settle()
+                main { check(ic().commitText("好",1)) }
+                expect("甲好乙","partial selection")
+                main { editor().undo() }
+                expect("甲你乙","partial selection undo")
+                main { editor().redo() }
+                expect("甲好乙","partial selection redo")
+                passed("explicit-region-and-partial-selection-preserve-surrounding-text")
+
+                val cross=replaceAll()
+                main { check(cross.commitText("甲乙\n丙丁",1)) }; settle()
+                select(1,4)
+                main { check(ic().setComposingText("ni",1)) }; settle()
+                main { check(ic().commitText("你",1)) }
+                expect("甲你丁","cross paragraph")
+                val docId=main { val e=editor(); check(e.save()); e.docId }
+                check(Repository.loadDoc(docId).bodyText()=="甲你丁")
+                passed("cross-paragraph-candidate-saves-without-raw-pinyin")
+                return
+            }
             if(typingOnly) {
                 open("实际中文输入确认",listOf(Block(text="前段原文不变"),Block(text="后段输入位置")),"前段原文不变")
                 select("前段原文不变".length+1+2)
@@ -193,8 +320,18 @@ object UniversalImeRegression {
                 passed("codepoint-delete-preserves-emoji-and-merges-paragraph-boundaries-with-undo")
                 select(5)
                 main { editor().setBlockType(BlockType.TODO); check(ic().deleteSurroundingText(1,0)) }; settle()
-                main { check(editor().blocks.size==2 && editor().blocks[1].type==BlockType.TEXT && editor().blocks[1].text=="丙丁") }
-                passed("backspace-at-checklist-start-retains-existing-format-removal-semantics")
+                // Since 3.5.12, Backspace removes the newline and retains the list format.
+                main {
+                    val joined=editor().blocks.single()
+                    check(joined.type==BlockType.TODO && joined.text=="甲😀乙丙丁")
+                    editor().undo()
+                }
+                settle()
+                main {
+                    check(editor().blocks.map { it.text }==listOf("甲😀乙","丙丁"))
+                    check(editor().blocks[1].type==BlockType.TODO)
+                }
+                passed("backspace-at-checklist-start-joins-text-preserves-format-and-undo-restores-both")
             }
             open("通用键盘共同历史",listOf(Block(text="前段保持原文"),Block(text="历史初始文字")),"前段保持")
             select(text().length)

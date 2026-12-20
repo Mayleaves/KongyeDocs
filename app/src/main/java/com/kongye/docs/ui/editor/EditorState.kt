@@ -336,9 +336,9 @@ class EditorState(val docId: String, val isNew: Boolean) {
     }
 
     /** 连续输入合并为一步撤销：停顿超过 1 秒才记录新的撤销点 */
-    private fun typingCheckpoint(group: String = "title") {
+    private fun typingCheckpoint(group: String = "title", continuingComposition: Boolean = false) {
         val now = SystemClock.uptimeMillis()
-        if (now - lastTypingAt > 1000 || group != lastTypingGroup) checkpoint()
+        if (!continuingComposition && (now - lastTypingAt > 1000 || group != lastTypingGroup)) checkpoint()
         lastTypingAt = now
         lastTypingGroup = group
     }
@@ -425,7 +425,7 @@ class EditorState(val docId: String, val isNew: Boolean) {
 
     // ---------------- 文本输入 ----------------
 
-    fun onValueChange(b: BlockState, incoming: TextFieldValue) {
+    fun onValueChange(b: BlockState, incoming: TextFieldValue, continuingComposition: Boolean = false) {
         if(b.type==BlockType.IMAGE) { insertAtImageCaret(incoming.text.removePrefix(ZWS),incoming.composition!=null); return }
         // 已被合并删除、但输入框还没销毁的块（失焦时会再回调一次），不再处理
         if (b !in blocks) return
@@ -486,7 +486,8 @@ class EditorState(val docId: String, val isNew: Boolean) {
         }
         // Converting a composing spelling to a shorter Chinese word is still
         // the same input operation, rather than a separate deletion.
-        typingCheckpoint("${b.id}:${if (nv.text.length < old.text.length && old.composition == null && nv.composition == null) "delete" else "typing"}")
+        val deleting=nv.text.length < old.text.length && old.composition == null && nv.composition == null
+        typingCheckpoint("${b.id}:${if (deleting) "delete" else "typing"}", continuingComposition)
         b.spans = spans
         b.value = nv
         if (insertedText(old.text, nv.text).length > 1) b.restoreClipboardChecklist()

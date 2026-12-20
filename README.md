@@ -7,9 +7,19 @@
 >
 > **如有侵权，请通过 Issues 联系我，我会第一时间删除。**
 
-一款用 Kotlin + Jetpack Compose 编写的原生 Android 笔记应用（不是网页套壳）。默认在手机本地保存内容，无需注册，可选 WebDAV 云端备份与密码、文档多设备同步。
+空叶文档是一款用 Kotlin 和 Jetpack Compose 开发的原生 Android 笔记应用。无需注册，笔记默认保存在手机上。你可以用块编辑器整理文字、待办和表格，也可以通过 WebDAV 备份数据，在多台设备间同步文档和密码。
 
-[下载APK](https://github.com/Mayleaves/KongyeDocs/releases) · [更新日志](CHANGELOG.md)
+[下载最新版 APK](https://github.com/Mayleaves/KongyeDocs/releases/latest) · [软件截图](#软件截图) · [更新日志](CHANGELOG.md)
+
+## 软件截图
+
+| 我的桌面 | 块编辑器 | 模板库 |
+| :---: | :---: | :---: |
+| [![以网格查看文件夹与笔记](docs/screenshots/desktop.png)](docs/screenshots/desktop.png) | [![用标题、待办和表格安排沿河散步](docs/screenshots/editor.png)](docs/screenshots/editor.png) | [![从会议纪要、读书笔记等模板创建文档](docs/screenshots/templates.png)](docs/screenshots/templates.png) |
+| **最近打开** | **深色模式** | **我的 · 互动小猫** |
+| [![置顶文档和最近打开的笔记](docs/screenshots/recent.png)](docs/screenshots/recent.png) | [![在深色模式下阅读散步计划](docs/screenshots/night.png)](docs/screenshots/night.png) | [![我的页面中扑逗猫棒的线条小猫](docs/screenshots/me-wand.png)](docs/screenshots/me-wand.png) |
+
+截图使用示例笔记，点击图片可查看原图。
 
 ## 功能
 
@@ -30,7 +40,7 @@
 - **模板**：内置会议纪要、周报、读书笔记、待办、日记、旅行、项目计划等模板，也可以把文档存为模板
 - **备份**：本地备份（系统文件夹）和云端备份（WebDAV，如坚果云），均支持自动备份、手动备份、恢复和删除备份文件
 - **深色模式**：跟随系统、浅色、深色、定时切换
-- **小彩蛋**：「我的」里会随时间变换动作的线条小猫，支持点击互动和待机动作；小鱼干猫碗、热气、毛线球、打呵欠、逗猫棒和小老鼠使用 SVG 路径绘制，玩耍时猫爪、玩具和尾巴一起运动，颜色随主题变化。呼噜猫与其他姿态保持相同猫身大小，鼻泡和 zzz 放大后渐隐。「关于」里还有落叶动画
+- **小彩蛋**　「我的」里的线条小猫会随时段变换姿态。点一下就能和它互动，看它伸懒腰、扑逗猫棒，或盯着玩具鼠摇尾巴。11 款小猫都配有动画和静态图，关闭系统动画后会显示静态图。「关于」里还有落叶动画。
 
 键盘自带的方向键及实体键盘方向键可在正文段落之间移动光标：上下键先经过本段折行，到首行 / 末行后进入上一段 / 下一段，经过短段和空段时保留横向位置；左右键可跨段移动。快速连续按键使用最新光标位置。点击后显示的插入手柄与光标对齐，可跨段拖动，拖到正文视口边缘停留时自动滚动。
 

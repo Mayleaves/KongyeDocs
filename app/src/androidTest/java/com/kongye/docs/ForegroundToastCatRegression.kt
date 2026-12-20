@@ -84,12 +84,16 @@ object ForegroundToastCatRegression {
                             if(mode<=1 && !closed) VaultDetailSheet(if(mode==0) short else tall,onEdit={nested=true},onDismiss={closed=true})
                             if(nested) NoticeDialog("前景对话框","提示应出现在这个对话框上方",onDismiss={nested=false})
                             if(mode==2) Column(Modifier.fillMaxSize().padding(32.dp),verticalArrangement=Arrangement.Center) {
-                                for((id,ground) in listOf(R.raw.cat_snore to 120f,R.raw.cat_wand to 120f,R.raw.cat_mouse to 125f)) {
+                                for((id,seconds) in listOf(R.raw.cat_snore to 1.3f,R.raw.cat_wand to .8f,R.raw.cat_mouse to 1.5f)) {
                                     val art=remember(id) { loadCatArtwork(ctx.resources,id) }
-                                    Canvas(Modifier.width(272.dp).height(260.dp)) {
-                                        val k=size.width/136f
-                                        withTransform({ scale(k,k,pivot=Offset.Zero); translate(-6f,-16f) }) {
-                                            drawCatArtwork(art,ground,0f,Kongye.Ink2,Kongye.Surface)
+                                    Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                                        val k=minOf(size.width/190f,size.height/160f)
+                                        withTransform({
+                                            translate(size.width/2f,size.height/2f)
+                                            scale(k,k,pivot=Offset.Zero)
+                                            translate(-75f,-75f)
+                                        }) {
+                                            drawCatArtwork(art,seconds,Kongye.Ink2,Kongye.Surface)
                                         }
                                     }
                                 }
@@ -147,28 +151,22 @@ object ForegroundToastCatRegression {
             screenshot("new-svg-light").recycle()
             main { Kongye.dark=true }; Thread.sleep(400)
             screenshot("new-svg-dark").recycle()
-            main {
-                for(id in listOf(R.raw.cat_snore,R.raw.cat_wand,R.raw.cat_mouse)) {
-                    val art=loadCatArtwork(ctx.resources,id)
-                    check(art.parts.size>=20)
-                    check(art.parts.all { part -> val bounds=android.graphics.RectF(); part.path.computeBounds(bounds,true); bounds.left>=0 && bounds.right<=240 && bounds.top>=0 && bounds.bottom<=160 })
-                    if(id!=R.raw.cat_snore) check(art.parts.count { it.clip!=null }==2)
-                    if(id==R.raw.cat_wand) check(art.parts.any { it.dash!=null })
-                }
-            }
-            pass("all-three-original-svg-resources-render-in-light-and-dark-with-eye-clips-and-dashed-cord")
+            // CatMotionRegression checks the individual eye clips and nested dashed cord.
+            pass("v17-snore-wand-and-mouse-composed-in-light-and-dark")
             main { Kongye.dark=false; mode=3 }; Thread.sleep(650)
             screenshot("actual-regular-header").recycle()
-            fun action(label: String,description: String,filename: String) {
-                val cat=findAll("小猫").first().second
+            fun idleCat() = (findAll("小猫") + findAll("小猫，打呼噜"))
+                .firstOrNull { (_,node) -> node.actionList.any { it.label?.toString()=="扑逗猫棒" } }?.second
+            fun action(label: String,description: String,filename: String,delayMs: Long) {
+                val cat=requireNotNull(idleCat())
                 val action=cat.actionList.first { it.label?.toString()==label }
                 check(cat.performAction(action.id))
                 waitFor(description) { findAll(description).isNotEmpty() }
-                Thread.sleep(350); screenshot(filename).recycle()
-                waitFor("action finished") { findAll("小猫").isNotEmpty() }
+                Thread.sleep(delayMs); screenshot(filename).recycle()
+                waitFor("$label finished") { idleCat()!=null }
             }
-            action("扑逗猫棒","小猫，扑逗猫棒","actual-wand-small")
-            action("拨小老鼠","小猫，拨小老鼠","actual-mouse-small")
+            action("扑逗猫棒","小猫，扑逗猫棒","actual-wand-small",800L)
+            action("拨小老鼠","小猫，拨小老鼠","actual-mouse-small",1500L)
             main { mode=4 }; waitFor("night cat") { findAll("小猫，打呼噜").isNotEmpty() }
             Thread.sleep(350); screenshot("actual-snore-small").recycle()
             pass("real-linecat-widget-displays-replacement-wand-mouse-and-night-snore-poses")

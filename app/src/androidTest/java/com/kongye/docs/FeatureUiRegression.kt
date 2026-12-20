@@ -331,7 +331,10 @@ object FeatureUiRegression {
         waitFor("crossing back keeps original anchor") { main { val e=EditorSession.current!!; e.selection.range?.start?.offset==2 && ending in e.selection.text() } }
         passed("end-handle-crosses-start-and-back-with-fixed-anchor")
 
-        waitFor("native select all action") { find("全选",exact=true)!=null }
+        // Android supplies these toolbar labels in the device's system language.
+        val selectAll = context.getString(android.R.string.selectAll)
+        val copy = context.getString(android.R.string.copy)
+        waitFor("native select all action") { find(selectAll,exact=true)!=null }
         fun click(label: String) {
             waitFor("action $label") { find(label)!=null }
             // Read bounds after the sheet/navigation animation has settled.
@@ -345,10 +348,10 @@ object FeatureUiRegression {
             instrument.sendStatus(0,android.os.Bundle().apply { putString("stream","UI click $label: semantic=$clicked bounds=$bounds\n") })
             if (!clicked) touch(bounds.exactCenterX(),bounds.exactCenterY())
         }
-        click("全选")
+        click(selectAll)
         waitFor("all article selected") { main { EditorSession.current!!.articleSelected } }
-        waitFor("copy entire article action") { (find("复制全文",exact=true)!=null || find("复制",exact=true)!=null) }
-        click(if(find("复制全文",exact=true)!=null) "复制全文" else "复制")
+        waitFor("copy entire article action") { find("复制全文",exact=true)!=null || find(copy,exact=true)!=null }
+        click(if(find("复制全文",exact=true)!=null) "复制全文" else copy)
         waitFor("entire article clipboard") {
             main {
                 val clip=context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()

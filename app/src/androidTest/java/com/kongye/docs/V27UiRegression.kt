@@ -35,6 +35,7 @@ object V27UiRegression {
         val auto=instrument.uiAutomation
         auto.serviceInfo=auto.serviceInfo.apply { flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
         fun find(label: String): AccessibilityNodeInfo? {
+            auto.clearCache()
             fun walk(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
                 if(node.text?.toString()?.trimStart(8203.toChar())==label || node.contentDescription?.toString()==label) return node
                 for(i in 0 until node.childCount) node.getChild(i)?.let { walk(it)?.let { return it } }
@@ -74,7 +75,8 @@ object V27UiRegression {
         val activity=startTestActivity(instrument,context)
         try {
             main { activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-            waitFor("startup skip control",1500) { find("启动画面，点击跳过")!=null }
+            // Allow a cold emulator to render its first frame. The tap must still dismiss within 800 ms.
+            waitFor("startup skip control",12000) { find("启动画面，点击跳过")!=null }
             val intro=find("启动画面，点击跳过")!!
             val start=SystemClock.uptimeMillis()
             val introBounds=bounds(intro); tap(introBounds.exactCenterX(),introBounds.exactCenterY())

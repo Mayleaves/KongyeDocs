@@ -100,8 +100,6 @@ object Repository {
     @Synchronized
     fun init(context: Context) {
         app = context.applicationContext
-        // 密码空间与文档同一个数据目录（测试用的独立目录也一样），各自加密保存
-        VaultStore.init(context)
         _problem.value = ""
         _items.value = emptyList(); _templates.value = emptyList(); _exports.value = emptyList()
         docCache.clear(); versionCache.clear(); templateCache.clear(); textIndex.clear(); commentIndex.clear()
@@ -111,7 +109,13 @@ object Repository {
         versionsDir.mkdirs()
         templatesDir.mkdirs()
         exportsDir.mkdirs()
-        try { DurableFiles.recover(app.filesDir) } catch (error: Exception) { _problem.value = "上次恢复未完成：${error.message}"; return }
+        // Recover the shared journal before loading either store into memory.
+        try { DurableFiles.recover(app.filesDir) } catch (error: Exception) {
+            _problem.value = "上次恢复未完成：${error.message}"
+            VaultStore.unavailable(_problem.value)
+            return
+        }
+        VaultStore.init(context)
         val existing = libFile.exists() || File(app.filesDir, "library.json.bak").exists() || docsDir.listFiles().orEmpty().any { it.name.endsWith(".json") }
         val lib = if (!existing) null else try {
             DurableFiles.read(libFile) { json.decodeFromString<Library>(it).also(BackupCodec::validateLibrary) }

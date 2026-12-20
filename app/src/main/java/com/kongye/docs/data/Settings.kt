@@ -43,6 +43,8 @@ data class BackupSettings(
     val lastDavRevision: Long = -1L,
     /** 密码空间的备份密码：设置后密码空间用它加密放进备份；在本机用 Keystore 加密保存，不随备份导出 */
     val vaultPassword: String = "",
+    /** Only set after the complete sync directory has passed the password change preflight. */
+    internal val nextSyncPassword: String = "",
 )
 
 @Serializable
@@ -88,28 +90,48 @@ object Settings {
         val loaded = if (plain.isSuccess) stored.copy(backup = stored.backup.copy(davPassword = plain.getOrThrow()))
             else stored.copy(backup = stored.backup.copy(davPassword = "", davEnabled = false, davError = "无法解密 WebDAV 凭据，请重新输入应用密码"))
         // 解不开的备份密码当作未设置：密码空间暂不进备份，在密码空间里重新设置即可
-        _state.value = loaded.copy(backup = loaded.backup.copy(vaultPassword = runCatching { CredentialStore.decrypt(stored.backup.vaultPassword) }.getOrDefault("")))
+        val backup = loaded.backup.copy(
+            vaultPassword = runCatching { CredentialStore.decrypt(stored.backup.vaultPassword) }.getOrDefault(""),
+            nextSyncPassword = runCatching { CredentialStore.decrypt(stored.backup.nextSyncPassword) }.getOrDefault(""),
+        ).readyForSync()
+        _state.value = loaded.copy(backup = backup)
+        CloudSync.settingsChanged(backup)
         if (stored.backup.davPassword.isNotEmpty() && !CredentialStore.isEncrypted(stored.backup.davPassword)) {
             // Rotate twice so a plaintext 2.1 settings backup is not left behind.
             runCatching { persist(_state.value); persist(_state.value); File(file.parentFile, "settings.json.tmp").delete() }
         }
     }
 
+    private fun BackupSettings.readyForSync() =
+        if (cloudSync && (vaultPassword.isEmpty() || davUrl.isBlank())) copy(cloudSync=false) else this
+
     @Synchronized
     fun update(block: (AppSettings) -> AppSettings) {
-        val next = block(_state.value)
+        val previous = value.backup
+        val updated = block(_state.value)
+        val next = updated.copy(backup=updated.backup.readyForSync())
         if (next == _state.value) return
         persist(next)
         _state.value = next
+        if (!CloudSync.sameConfig(previous,next.backup)) CloudSync.settingsChanged(next.backup)
     }
 
     private fun persist(settings: AppSettings) {
         val protected = settings.copy(backup = settings.backup.copy(
             davPassword = CredentialStore.encrypt(settings.backup.davPassword),
             vaultPassword = CredentialStore.encrypt(settings.backup.vaultPassword),
+            nextSyncPassword = CredentialStore.encrypt(settings.backup.nextSyncPassword),
         ))
         DurableFiles.write(file, json.encodeToString(protected))
     }
 
-    fun updateBackup(block: (BackupSettings) -> BackupSettings) = update { it.copy(backup = block(it.backup)) }
+    fun updateBackup(block: (BackupSettings) -> BackupSettings) = update { settings ->
+        val previous = settings.backup
+        var next = block(previous)
+        // Never carry an unfinished rotation into a different WebDAV account.
+        if (previous.nextSyncPassword.isNotEmpty() &&
+            (previous.davUrl != next.davUrl || previous.davUser != next.davUser || previous.vaultPassword != next.vaultPassword))
+            next = next.copy(nextSyncPassword="")
+        settings.copy(backup=next)
+    }
 }
