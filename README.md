@@ -9,7 +9,7 @@
 
 空叶文档是一款用 Kotlin 和 Jetpack Compose 开发的原生 Android 笔记应用。无需注册，笔记默认保存在手机上。你可以用块编辑器整理文字、待办和表格，也可以通过 WebDAV 备份数据，在多台设备间同步文档和密码。
 
-[下载最新版 APK](https://github.com/Mayleaves/KongyeDocs/releases/latest) · [软件截图](#软件截图) · [更新日志](CHANGELOG.md)
+[下载最新版 APK](https://github.com/Mayleaves/KongyeDocs/releases/latest) · [软件截图](#软件截图) · [小猫动画](#小猫动画) · [更新日志](CHANGELOG.md)
 
 ## 软件截图
 
@@ -20,6 +20,25 @@
 | [![置顶文档和最近打开的笔记](docs/screenshots/recent.png)](docs/screenshots/recent.png) | [![在深色模式下阅读散步计划](docs/screenshots/night.png)](docs/screenshots/night.png) | [![我的页面中扑逗猫棒的线条小猫](docs/screenshots/me-wand.png)](docs/screenshots/me-wand.png) |
 
 截图使用示例笔记，点击图片可查看原图。
+
+## 小猫动画
+
+打开「我的」，点一点右上角的小猫，看看它今天想玩什么。
+
+| 逗猫棒 | 玩具鼠 | 打呼噜 |
+| :---: | :---: | :---: |
+| [![小猫盯着晃动的小鱼，抬爪去够](docs/cats/wand.gif)](docs/cats/wand.gif) | [![小猫摇着蓬松的尾巴，伸爪拨动玩具鼠](docs/cats/mouse.gif)](docs/cats/mouse.gif) | [![小猫闭眼打呼噜，三个 Z 依次浮现](docs/cats/snore.gif)](docs/cats/snore.gif) |
+
+<details>
+<summary>展开另外 8 个动作</summary>
+
+| 被摸头 | 撒娇 | 炸毛 | 午餐 |
+| :---: | :---: | :---: | :---: |
+| [![小猫闭起眼睛，头顶飘出爱心](docs/cats/pet.gif)](docs/cats/pet.gif) | [![小猫歪头撒娇，脸颊泛红](docs/cats/clingy.gif)](docs/cats/clingy.gif) | [![小猫露出尖牙，耳边冒出红色怒符](docs/cats/fierce.gif)](docs/cats/fierce.gif) | [![小猫守着冒热气的鱼碗](docs/cats/noon.gif)](docs/cats/noon.gif) |
+| **伸懒腰** | **眨眼** | **跳一下** | **喵一声** |
+| [![小猫闭着眼睛伸懒腰](docs/cats/stretch.gif)](docs/cats/stretch.gif) | [![小猫俏皮地眨了一下眼](docs/cats/wink.gif)](docs/cats/wink.gif) | [![小猫眯着眼睛向上跳起](docs/cats/jump.gif)](docs/cats/jump.gif) | [![小猫张嘴喵了一声](docs/cats/meow.gif)](docs/cats/meow.gif) |
+
+</details>
 
 ## 功能
 
