@@ -151,7 +151,7 @@ private object CatMemory {
 @Composable
 fun LineCat(part: DayPart, messages: () -> List<String>, modifier: Modifier = Modifier) {
     val resources = androidx.compose.ui.platform.LocalContext.current.resources
-    val yarn = remember(resources) { loadCatSvg(resources, R.raw.cat_yarn) }
+    val yarn = remember(resources) { loadCatYarn(resources) }
     val yawn = remember(resources) { loadYawnSvg(resources) }
     val animate = ValueAnimator.areAnimatorsEnabled()
     val artwork = remember(resources, animate) { ConcurrentHashMap<CatPose, CatArtwork>() }
@@ -164,7 +164,6 @@ fun LineCat(part: DayPart, messages: () -> List<String>, modifier: Modifier = Mo
         DayPart.NIGHT -> scene(CatPose.SNORE)
         else -> null
     }
-    val meal = remember(idle) { if (part == DayPart.NOON) idle?.mealOnly() else null }
     LaunchedEffect(resources, animate) {
         withContext(Dispatchers.Default) {
             for (pose in CatPose.entries) scene(pose)
@@ -270,8 +269,7 @@ fun LineCat(part: DayPart, messages: () -> List<String>, modifier: Modifier = Mo
                     a == null && idle != null -> drawCatArtwork(idle, t, ink, bg)
                     (a == CatAct.WAND || a == CatAct.MOUSE) && actionArt != null ->
                         drawCatArtwork(actionArt, elapsed, ink, bg)
-                    else -> {
-                        drawDayProps(part, t, ink, bg, yarn, meal)
+                    else -> drawCatWithDayProps(part, t, ink, bg, yarn, idle?.meal) {
                         when {
                             actionArt != null -> drawCatArtwork(actionArt, elapsed, ink, bg)
                             a == CatAct.YAWN -> drawYawnSvg(yawn, p, ink, bg)
@@ -340,9 +338,30 @@ private fun CatBubble(text: String) {
     ) { Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = Kongye.Ink2) }
 }
 
-/** 画一帧小猫（设计稿坐标）。p 是当前小动作的进度（0～1），t 是动画时钟（秒） */
-private fun DrawScope.drawDayProps(
-    part: DayPart, t: Float, ink: Color, bg: Color, yarn: Path, meal: CatArtwork?,
+internal class CatYarn(val ball: Path, val strand: Path) {
+    val stroke = Stroke(2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+}
+
+/** 线头从猫身后穿过，线球和鱼碗在前，均不跟随猫身缩放。 */
+internal inline fun DrawScope.drawCatWithDayProps(
+    part: DayPart, t: Float, ink: Color, bg: Color, yarn: CatYarn, meal: CatArtwork?,
+    drawCat: DrawScope.() -> Unit,
+) {
+    drawSky(part, t, ink)
+    if (part == DayPart.AFTERNOON) drawPath(yarn.strand, ink, style = yarn.stroke)
+    drawCat()
+    when (part) {
+        DayPart.NOON -> drawCatArtwork(requireNotNull(meal), t, ink, bg)
+        DayPart.AFTERNOON -> {
+            drawCircle(bg, radius = 9f, center = Offset(18f, 94f))
+            drawPath(yarn.ball, ink, style = yarn.stroke)
+        }
+        else -> Unit
+    }
+}
+
+private fun DrawScope.drawSky(
+    part: DayPart, t: Float, ink: Color,
 ) {
     fun line(w: Float) = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
     // 背景小物件：早上一个慢慢转的太阳，晚上和深夜一弯月亮
@@ -355,8 +374,7 @@ private fun DrawScope.drawDayProps(
                 }
             }
         }
-        DayPart.NOON -> meal?.let { drawCatArtwork(it, t, ink, bg) }
-        DayPart.AFTERNOON -> drawPath(yarn, ink, style = line(2.1f))
+        DayPart.NOON, DayPart.AFTERNOON -> Unit
         DayPart.EVENING, DayPart.NIGHT -> {
             drawPath(CatPaths.moon, ink, style = line(2f))
             drawPath(CatPaths.star, ink.copy(alpha = 0.35f + 0.45f * (0.5f + 0.5f * sin(t * 2.4f))), style = line(1.6f))
@@ -445,18 +463,19 @@ fun catMessages(part: DayPart, words: Int, days: Int): List<String> {
     )
 }
 
-/** These small SVG resources share the cat's current ink color in both themes. */
-internal fun loadCatSvg(resources: android.content.res.Resources, id: Int): Path {
-    val parser=android.util.Xml.newPullParser()
-    val path=Path()
-    resources.openRawResource(id).use { input ->
-        parser.setInput(input,"UTF-8")
-        while(parser.eventType!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-            if(parser.eventType==org.xmlpull.v1.XmlPullParser.START_TAG && parser.name=="path") {
-                parser.getAttributeValue(null,"d")?.let { path.addPath(PathParser().parsePathString(it).toPath()) }
+internal fun loadCatYarn(resources: android.content.res.Resources): CatYarn {
+    val parser = android.util.Xml.newPullParser()
+    val paths = mutableMapOf<String, Path>()
+    resources.openRawResource(R.raw.cat_yarn).use { input ->
+        parser.setInput(input, "UTF-8")
+        while (parser.eventType != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "path") {
+                val id = requireNotNull(parser.getAttributeValue(null, "id"))
+                val data = requireNotNull(parser.getAttributeValue(null, "d"))
+                paths[id] = PathParser().parsePathString(data).toPath()
             }
             parser.next()
         }
     }
-    return path
+    return CatYarn(ball = paths.getValue("ball"), strand = paths.getValue("strand"))
 }

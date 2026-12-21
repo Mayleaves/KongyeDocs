@@ -16,8 +16,8 @@ android {
         applicationId = "com.kongye.docs"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (updateFixture) providers.gradleProperty("fixtureCode").get().toInt() else 80
-        versionName = if (updateFixture) providers.gradleProperty("fixtureVersion").get() else "3.7.13"
+        versionCode = if (updateFixture) providers.gradleProperty("fixtureCode").get().toInt() else 81
+        versionName = if (updateFixture) providers.gradleProperty("fixtureVersion").get() else "3.7.14"
         testInstrumentationRunner = "com.kongye.docs.RegressionInstrumentation"
         manifestPlaceholders["appLabel"] = "空叶文档"
     }

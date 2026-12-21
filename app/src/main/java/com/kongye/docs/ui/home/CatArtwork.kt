@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.PathParser
+import com.kongye.docs.R
 import com.kongye.docs.ui.theme.Kongye
 import org.xmlpull.v1.XmlPullParser
 
@@ -23,6 +24,7 @@ internal class CatArtwork(
     val bodyScale: Float = 1f,
     val bodyLeft: Float = 0f,
     val ground: Float = 103f,
+    val meal: CatArtwork? = null,
 ) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
@@ -147,19 +149,23 @@ internal fun loadCatArtwork(resources: Resources, id: Int): CatArtwork {
         check(xml.name == "svg")
         CatReader(xml).node()
     }
+    val group = root.children.single()
+    if (id == R.raw.cat_noon || id == R.raw.cat_noon_still) {
+        // Both noon SVGs start with four bowl/fish paths and three steam groups. Reuse
+        // the same foreground for other poses. WHITE maps to the current theme surface.
+        val props = group.children.take(7).toMutableList()
+        props[0] = props[0].copy(fill = WHITE)
+        val meal = CatArtwork(group.copy(children = props))
+        val cat = group.copy(children = group.children.drop(props.size))
+        return CatArtwork(root.copy(children = listOf(cat, meal.root)), meal = meal)
+    }
     // The three larger drawings mark their body. Fit it alone, leaving the toys free to move
     // past the edge. The other poses already use the app's 150-unit coordinate system.
-    val body = root.children.single().children.firstOrNull { it.role == "body" }?.path
+    val body = group.children.firstOrNull { it.role == "body" }?.path
         ?: return CatArtwork(root)
     val bounds = RectF().also { body.computeBounds(it, true) }
     val scale = 64f / bounds.height()
     return CatArtwork(root, scale, 30f - bounds.left * scale, bounds.bottom)
-}
-
-/** Reuse the four bowl paths and three steam groups when a tap changes the noon pose. */
-internal fun CatArtwork.mealOnly(): CatArtwork {
-    val group = root.children.single()
-    return CatArtwork(group.copy(children = group.children.take(7)))
 }
 
 private fun drawNode(

@@ -15,7 +15,7 @@ import java.io.File
 import kotlin.random.Random
 
 object FeatureRegression {
-    val names=listOf("version-copy-delete-restore","configured-backup-frequency","local-versions-v25-switch-and-interval","whole-article-actions","unicode-change-diff","legacy-version-checksum")
+    val names=listOf("version-copy-delete-restore","configured-backup-frequency","local-versions-v25-switch-and-interval","whole-article-actions","empty-list-backspace","unicode-change-diff","legacy-version-checksum")
     private val json=Json { encodeDefaults=true; ignoreUnknownKeys=true }
     private fun init(context: Context) {
         AppState.goHome(Tab.HOME)
@@ -113,6 +113,44 @@ object FeatureRegression {
                 editor.onValueChange(editor.blocks.first(),TextFieldValue(ZWS+"替换全文",TextRange(5)))
                 check(editor.title.text=="全文标题" && editor.blocks.size==1 && editor.blocks.single().text=="替换全文")
                 editor.undo(); check(editor.title.text=="全文标题" && editor.blocks.size==3)
+            }
+            "empty-list-backspace" -> {
+                init(context)
+                fun editor(vararg blocks: Block): EditorState {
+                    val item = Repository.createDoc(null, "待办事项", DocContent(blocks.toList()))
+                    return EditorState(item.id, false)
+                }
+                fun backspace(e: EditorState, index: Int) {
+                    val block = e.blocks[index]
+                    e.focusedId = block.id
+                    block.value = block.value.copy(selection = TextRange(1))
+                    e.onValueChange(block, TextFieldValue(block.text, TextRange.Zero))
+                }
+                for (type in listOf(BlockType.TODO, BlockType.NUMBER, BlockType.BULLET)) {
+                    val empty = Block(type = type, checked = type == BlockType.TODO, indent = 2)
+                    val heading = Block(type = BlockType.H1, text = "空叶文档", align = Align.CENTER,
+                        spans = listOf(StyleRange(0, 2, InlineStyle.BOLD)))
+                    val next = Block(type = BlockType.H2, text = "空叶悬浮球")
+                    val e = editor(heading, empty, Block(), next)
+                    val before = e.content()
+                    backspace(e, 1)
+                    val after = e.content()
+                    check(after.blocks.first().copy(id = heading.id) == heading) { "$type changed the preceding heading" }
+                    check(after.blocks.drop(1) == before.blocks.drop(2) && e.title.text == "待办事项")
+                    check(e.focused?.value?.selection == TextRange(heading.text.length + 1))
+                    e.undo(false)
+                    check(e.content() == before)
+                    e.redo(false)
+                    check(e.content() == after)
+                    val first = editor(empty, next)
+                    backspace(first, 0)
+                    check(first.blocks.first().toBlock() == Block(id = empty.id)) { "First empty $type did not exit the list" }
+                    backspace(first, 0)
+                    first.undo(false)
+                    check(first.blocks.first().toBlock() == empty && !first.canUndo)
+                    first.redo(false)
+                    check(first.blocks.first().type == BlockType.TEXT && first.blocks.last().toBlock() == next)
+                }
             }
             "unicode-change-diff" -> {
                 fun verify(a: String,b: String) {

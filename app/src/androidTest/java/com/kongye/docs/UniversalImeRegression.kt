@@ -332,6 +332,54 @@ object UniversalImeRegression {
                     check(editor().blocks[1].type==BlockType.TODO)
                 }
                 passed("backspace-at-checklist-start-joins-text-preserves-format-and-undo-restores-both")
+
+                val heading = Block(type=BlockType.H1, text="空叶文档")
+                val todo = Block(type=BlockType.TODO)
+                val following = Block(type=BlockType.H2, text="空叶悬浮球")
+                open("待办事项", listOf(heading, todo, Block(), following), heading.text)
+                val checklist = state()
+                val start = heading.text.length + 1
+                watch("remove empty checklist below heading") {
+                    select(start)
+                    main { check(ic().deleteSurroundingText(1,0)) }
+                    settle()
+                    val removed = state()
+                    check(removed.blocks.map { it.type } == listOf(BlockType.H1,BlockType.TEXT,BlockType.H2))
+                    check(removed.blocks.first().text == heading.text && extract().selectionStart == heading.text.length)
+                    main { editor().undo() }; settle()
+                    check(state() == checklist)
+                    main { editor().redo() }; settle()
+                    check(state() == removed)
+                    main { editor().undo() }; settle()
+                    check(state() == checklist)
+                }
+                watch("delete blank line and empty checklist in one frame") {
+                    // Delete the blank line below the checkbox, then the empty paragraph, in one frame.
+                    main {
+                        val c = ic()
+                        check(c.setSelection(start+1,start+1))
+                        check(c.deleteSurroundingTextInCodePoints(1,0))
+                        check(c.deleteSurroundingText(1,0))
+                    }
+                    settle()
+                    check(state().blocks.map { it.type } == listOf(BlockType.H1,BlockType.H2))
+                    check(text() == heading.text + "\n" + following.text && extract().selectionStart == heading.text.length)
+                    main { check(editor().title.text == "待办事项") }
+                }
+                passed("empty-todo-and-blank-line-delete-preserves-heading-caret-and-keyboard")
+
+                open("首段清单", listOf(Block(type=BlockType.TODO,text="清单内容",checked=true), following), "清单内容")
+                select(0,4)
+                main { check(ic().deleteSurroundingText(1,0)) }; settle()
+                check(state().blocks.first().let { it.type == BlockType.TODO && it.text.isEmpty() })
+                key(KeyEvent.KEYCODE_DEL); settle()
+                check(state().blocks.first().let { it.type == BlockType.TEXT && it.text.isEmpty() && !it.checked })
+                main { editor().undo() }; settle()
+                check(state().blocks.first().let { it.type == BlockType.TODO && it.checked })
+                main { check(ic().deleteSurroundingTextInCodePoints(1,0)) }; settle()
+                check(state().blocks.first().type == BlockType.TEXT && state().blocks.last() == following)
+                check(extract().selectionStart == 0)
+                passed("first-empty-checklist-marker-removed-by-backspace-and-codepoint-delete")
             }
             open("通用键盘共同历史",listOf(Block(text="前段保持原文"),Block(text="历史初始文字")),"前段保持")
             select(text().length)

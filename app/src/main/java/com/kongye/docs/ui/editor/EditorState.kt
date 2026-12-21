@@ -571,9 +571,10 @@ class EditorState(val docId: String, val isNew: Boolean) {
         requestFocus(target, pos)
     }
 
-    private fun backspaceAtStart(b: BlockState) {
+    internal fun backspaceAtStart(b: BlockState, inputBlockId: String? = null) {
         val idx = blocks.indexOf(b)
         if (idx < 0) return
+        insertionHandle = null
         val image=blocks.getOrNull(idx-1)?.takeIf { it.type==BlockType.IMAGE }
         if(image!=null) {
             if(b.text.isEmpty()) {
@@ -589,23 +590,39 @@ class EditorState(val docId: String, val isNew: Boolean) {
             keyboardSelection.reveal(imageCaret!!)
             return
         }
-        // Backspace removes the paragraph boundary, including formatted blocks.
-        // The first block has no preceding newline, so leave its format intact.
-        if(idx==0) return
+        val prev = blocks.getOrNull(idx - 1)
+        val emptyListItem = b.type.isList && b.text.isEmpty()
+        // No text paragraph to join. An empty list marker can still be removed
+        // without deleting a preceding divider/table or changing a first heading.
+        if (emptyListItem && prev?.type?.isText != true) {
+            checkpoint()
+            b.restore(Block(id = b.id, align = b.align), 1)
+            changed()
+            return
+        }
+        if (prev == null) return
         checkpoint()
-        val prev=blocks[idx-1]
         if(!prev.type.isText) {
             blocks.removeAt(idx-1)
         } else {
             val join=prev.value.text.length
-            val format=if(b.type!=BlockType.TEXT || prev.text.isEmpty()) b.toBlock() else prev.toBlock()
-            val merged=format.copy(text=prev.text+b.text,
-                spans=prev.toBlock().spans+b.toBlock().spans.shifted(prev.text.length))
-            // Reuse the current field to keep the native input session alive.
-            b.restore(merged,join)
-            blocks.removeAt(idx-1)
-            focusedId=b.id
-            requestFocus(b,join)
+            val left = prev.toBlock()
+            val right = b.toBlock()
+            // An empty list item contributes no text or formatting to the line above.
+            val format = when {
+                emptyListItem -> left
+                b.type != BlockType.TEXT || prev.text.isEmpty() -> right
+                else -> left
+            }
+            val merged = format.copy(text = left.text + right.text,
+                spans = left.spans + right.spans.shifted(left.text.length))
+            // A pending cursor move can leave the input connection on the line above.
+            // Keep its field so the next Backspace in the same batch still reaches us.
+            val retained = if (prev.id == inputBlockId) prev else b
+            retained.restore(merged, join)
+            blocks.removeAt(if (retained === prev) idx else idx - 1)
+            focusedId = retained.id
+            requestFocus(retained, join)
         }
         changed()
     }
@@ -934,7 +951,8 @@ class EditorState(val docId: String, val isNew: Boolean) {
 
     // ---------------- 块的插入与删除 ----------------
 
-    private fun clipboardInputTarget(): BlockState? {
+    /** New paragraphs can receive input before their field has acquired focus. */
+    internal fun textInputTarget(): BlockState? {
         pendingFocus?.let { pending ->
             blocks.firstOrNull { it.id==pending.blockId && it.type.isText }?.let { b ->
                 focusedId=b.id
@@ -953,7 +971,7 @@ class EditorState(val docId: String, val isNew: Boolean) {
             return true
         }
         if(imageCaret!=null) return insertAtImageCaret(text)
-        val b=clipboardInputTarget() ?: return false
+        val b=textInputTarget() ?: return false
         val handoff=pendingFocus
         val value=b.value
         val insertion=text.replace("\r\n","\n").replace('\r','\n').replace(ZWS,"")
@@ -991,7 +1009,7 @@ class EditorState(val docId: String, val isNew: Boolean) {
             if(index<0) return false
             start=index+if(point.offset==1) 0 else 1; count=0
         } else {
-            val b=clipboardInputTarget() ?: return false
+            val b=textInputTarget() ?: return false
             start=blocks.indexOf(b); count=1; first=b; last=b
             from=b.value.selection.min-1; to=b.value.selection.max-1
         }

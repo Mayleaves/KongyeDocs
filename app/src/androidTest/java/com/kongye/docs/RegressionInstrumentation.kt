@@ -309,10 +309,11 @@ class RegressionInstrumentation : Instrumentation() {
                     var result: Result<Unit>?=null
                     runOnMainSync { result=runCatching {
                         FeatureRegression.run(fixture,"whole-article-actions")
+                        FeatureRegression.run(fixture,"empty-list-backspace")
                         V27Regression.run(fixture,targetContext,"spanning-selection-cut-undo-format")
                     } }
                     result!!.getOrThrow()
-                    finish(Activity.RESULT_OK,Bundle().apply { putString("stream","PASS whole-body undo/redo, title protection, cross-paragraph formatting and comment restoration\n") })
+                    finish(Activity.RESULT_OK,Bundle().apply { putString("stream","PASS whole-body undo/redo, title protection, empty list deletion, cross-paragraph formatting and comment restoration\n") })
                 } finally { runOnMainSync { Settings.init(targetContext); Repository.init(targetContext) } }
                 return
             }

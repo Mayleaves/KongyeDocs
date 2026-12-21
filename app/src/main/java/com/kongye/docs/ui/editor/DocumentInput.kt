@@ -22,6 +22,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextRange
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
@@ -194,18 +195,22 @@ internal class DocumentInputConnection(target: InputConnection, private val cont
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         trace { "sendKeyEvent action=${event.action} code=${event.keyCode} meta=${event.metaState} body=${main { bodyInput() }}" }
         if(!main { bodyInput() }) return super.sendKeyEvent(event)
-        val imageBoundary=event.keyCode==KeyEvent.KEYCODE_DEL && main {
-            val b=editor.focused
-            b!=null && b.type==com.kongye.docs.data.BlockType.TEXT && b.value.selection.collapsed && b.value.selection.start==1 &&
-                b.value.composition==null && editor.blocks.getOrNull(editor.blocks.indexOf(b)-1)?.type==com.kongye.docs.data.BlockType.IMAGE
-        }
-        if(event.keyCode in listOf(KeyEvent.KEYCODE_DEL,KeyEvent.KEYCODE_FORWARD_DEL) && !event.isCtrlPressed && !event.isAltPressed &&
-            main { editor.imageCaret!=null || event.keyCode==KeyEvent.KEYCODE_DEL && imageBoundary }) {
-            if(event.action==KeyEvent.ACTION_DOWN) main {
-                ime?.delete(if(event.keyCode==KeyEvent.KEYCODE_DEL) 1 else 0,if(event.keyCode==KeyEvent.KEYCODE_FORWARD_DEL) 1 else 0,false)
-                ime?.notifyIme()
+        val backspace = event.keyCode == KeyEvent.KEYCODE_DEL
+        if ((backspace || event.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) && !event.isCtrlPressed &&
+            !event.isAltPressed && !event.isMetaPressed && ime != null) {
+            val handled = main {
+                // During a focus handoff the native field still points to the old paragraph.
+                val b = editor.focused
+                val boundary = backspace && !editor.selection.active && !ime.hasComposition() &&
+                    (editor.pendingFocus != null || b?.value?.selection == TextRange(1))
+                if (editor.imageCaret == null && !boundary) return@main false
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    ime.delete(if (backspace) 1 else 0, if (backspace) 0 else 1, codePoints = true, inputBlockId = blockId)
+                    ime.notifyIme()
+                }
+                true
             }
-            return true
+            if (handled) return true
         }
         // Finishing composition and Enter can arrive before the next UI frame.
         // Apply Enter against the document rather than a stale paragraph callback.
@@ -263,11 +268,11 @@ internal class DocumentInputConnection(target: InputConnection, private val cont
     }
     override fun deleteSurroundingText(beforeLength: Int,afterLength: Int): Boolean = main {
         trace { "deleteSurroundingText $beforeLength $afterLength" }
-        if(bodyInput() && ime!=null) return@main ime.delete(beforeLength,afterLength,false).also { ime.notifyIme() }
+        if(bodyInput() && ime!=null) return@main ime.delete(beforeLength,afterLength,false,blockId).also { ime.notifyIme() }
         super.deleteSurroundingText(beforeLength,afterLength)
     }
     override fun deleteSurroundingTextInCodePoints(beforeLength: Int,afterLength: Int): Boolean = main {
-        if(bodyInput() && ime!=null) return@main ime.delete(beforeLength,afterLength,true).also { ime.notifyIme() }
+        if(bodyInput() && ime!=null) return@main ime.delete(beforeLength,afterLength,true,blockId).also { ime.notifyIme() }
         super.deleteSurroundingTextInCodePoints(beforeLength,afterLength)
     }
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = main {

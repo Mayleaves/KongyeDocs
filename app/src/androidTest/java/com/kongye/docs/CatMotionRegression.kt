@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
@@ -89,9 +90,70 @@ internal object CatMotionRegression {
             }
         }
         pass("all-eleven-static-poses-use-approved-ink-and-stay-still")
+        checkForeground(context, folder)
+        pass("stretch-behind-bowl-and-yarn-ball-in-front-of-loose-strand-in-both-themes")
     }
 
-    private fun render(art: CatArtwork, seconds: Float, ink: Color, bg: Color): Bitmap {
+    private fun checkForeground(context: Context, folder: File) {
+        val res = context.resources
+        val yarn = loadCatYarn(res)
+        for (still in listOf(false, true)) {
+            val meal = requireNotNull(loadCatArtwork(res, if (still) R.raw.cat_noon_still else R.raw.cat_noon).meal)
+            val stretch = loadCatArtwork(res, if (still) R.raw.cat_stretch_still else R.raw.cat_stretch)
+            for (dark in listOf(false, true)) {
+                val ink = if (dark) Color(0xffc9c9c9) else Color(0xff424242)
+                val bg = if (dark) Color(0xff1c1d1f) else Color.White
+                for (part in listOf(DayPart.NOON, DayPart.AFTERNOON)) {
+                    fun frame(withCat: Boolean, seconds: Float = 1.9f) = renderScene(bg) {
+                        drawCatWithDayProps(part, seconds, ink, bg, yarn, meal) {
+                            if (withCat) drawCatArtwork(stretch, seconds, ink, bg)
+                        }
+                    }
+                    val prop = frame(false)
+                    val combined = frame(true)
+                    try {
+                        // At maximum stretch the left contour passes through both solid props.
+                        val top = if (part == DayPart.NOON) 93f else 90f
+                        for (px in x(18f)..x(22f)) for (py in y(top)..y(99f)) {
+                            check(combined.getPixel(px,py) == prop.getPixel(px,py)) {
+                                "Cat visible inside $part prop at $px,$py (still=$still, dark=$dark)"
+                            }
+                        }
+                        check(!combined.sameAs(prop))
+                        if (part == DayPart.AFTERNOON) {
+                            // The loose end crosses the filled body only when the cat stretches.
+                            val dx = x(31.75f)
+                            val dy = y(100.5f)
+                            check(prop.getPixel(dx,dy) == ink.toArgb())
+                            check(combined.getPixel(dx,dy) == bg.toArgb()) { "Strand drawn over stretched cat" }
+                            if (!still) {
+                                val seated = frame(true, 0f)
+                                try {
+                                    check(seated.getPixel(dx,dy) == ink.toArgb()) { "Visible strand missing" }
+                                    val file = File(folder, "seated-yarn-" + (if (dark) "dark" else "light") + ".png")
+                                    file.outputStream().use { check(seated.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                                } finally {
+                                    seated.recycle()
+                                }
+                            }
+                        }
+                        if (!still) {
+                            val file = File(folder, "stretch-$part-" + (if (dark) "dark" else "light") + ".png")
+                            file.outputStream().use { check(combined.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                        }
+                    } finally {
+                        prop.recycle()
+                        combined.recycle()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun render(art: CatArtwork, seconds: Float, ink: Color, bg: Color) =
+        renderScene(bg) { drawCatArtwork(art, seconds, ink, bg) }
+
+    private fun renderScene(bg: Color, scene: DrawScope.() -> Unit): Bitmap {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         CanvasDrawScope().draw(
             Density(1f), LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()), Size(WIDTH.toFloat(), HEIGHT.toFloat())
@@ -100,7 +162,7 @@ internal object CatMotionRegression {
             withTransform({
                 scale(SCALE.toFloat(), SCALE.toFloat(), pivot = Offset.Zero)
                 translate(20f, 5f)
-            }) { drawCatArtwork(art, seconds, ink, bg) }
+            }) { scene() }
         }
         return bitmap
     }

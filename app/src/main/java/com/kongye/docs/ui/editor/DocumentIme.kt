@@ -141,12 +141,7 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
     fun insert(text: CharSequence?, cursor: Int, composing: Boolean): Boolean {
         // The next key can arrive before the newly split paragraph is composed.
         val handoff=editor.pendingFocus
-        handoff?.let { pending ->
-            editor.blocks.firstOrNull { it.id==pending.blockId && it.type.isText }?.let { target ->
-                editor.focusedId=target.id
-                target.value=target.value.copy(selection=TextRange(pending.pos.coerceIn(1,target.value.text.length)))
-            }
-        }
+        if (handoff != null) editor.textInputTarget()
         val insertion = text?.toString().orEmpty().replace(ZWS,"")
         directed = null
         val previousVersion=editor.version
@@ -200,16 +195,17 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
         return true
     }
 
-    fun delete(before: Int, after: Int, codePoints: Boolean): Boolean {
+    fun delete(before: Int, after: Int, codePoints: Boolean, inputBlockId: String?): Boolean {
         if (before < 0 || after < 0) return false
         editor.imageCaret?.let { return editor.deleteAtImageCaret(before,after) }
         if (editor.selection.active) { editor.selection.replace(""); editor.invalidateImeCallbacks(); return true }
+        val handoff = editor.pendingFocus
+        val focused = editor.textInputTarget()
         val state = snapshot()
         val low = minOf(state.start,state.end); val high = maxOf(state.start,state.end)
-        val focused=editor.focused
         if(before==1 && after==0 && low==high && focused?.value?.selection==TextRange(1) && focused.value.composition==null) {
             // Use one boundary-delete rule for native, hardware and document IME calls.
-            editor.onValueChange(focused,TextFieldValue(focused.text,TextRange.Zero))
+            editor.backspaceAtStart(focused, inputBlockId)
             editor.invalidateImeCallbacks()
             return true
         }
@@ -222,6 +218,10 @@ internal class DocumentIme(private val editor: EditorState, private val view: Vi
         if (a.key == b.key) {
             val block = editor.blocks.first { it.id == a.key }
             editor.onValueChange(block,TextFieldValue(block.value.text.removeRange(a.offset,b.offset),TextRange(a.offset)))
+            // Repeated deletes can land before the focus request is consumed.
+            if (handoff != null && handoff.blockId == block.id && editor.pendingFocus == handoff) {
+                editor.pendingFocus = handoff.copy(pos = block.value.selection.end)
+            }
         } else {
             select(from,to); editor.selection.replace("")
         }

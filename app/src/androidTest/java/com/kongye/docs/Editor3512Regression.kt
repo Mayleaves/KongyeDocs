@@ -104,14 +104,27 @@ object Editor3512Regression {
             val b=e().blocks[index]
             e().selection.coordinates[b.id]!!.localToScreen(e().layouts[b.id]!!.getCursorRect(offset).center)
         }
+        fun waitForStableKeyboard() {
+            // Wait for the toolbar to reach its final position before tapping a panel.
+            var lastHeight = -1
+            var stable = 0
+            waitFor("keyboard settled") {
+                val current = main { ime() }
+                stable = if (current > 100 && current == lastHeight) stable + 1 else 0
+                lastHeight = current
+                stable >= 5
+            }
+        }
         fun open(blocks: List<Block>) {
             val doc=main { Repository.createDoc(null,"图片粘贴与面板检查",DocContent(blocks)) }
             main { AppState.openDoc(doc.id) }
             waitFor("document") { main { EditorSession.current?.docId==doc.id && e().layouts.isNotEmpty() && activity.hasWindowFocus() } }
             inst.waitForIdleSync(); Thread.sleep(450)
+            waitFor("editor unobscured") { find("启动画面，点击跳过")==null && main { activity.hasWindowFocus() } }
             tap(textPoint(0))
             if(choicesOnly) main { e().requestFocus(e().blocks.first(),2) }
-            waitFor("keyboard") { main { ime()>100 } }; settle()
+            waitFor("keyboard") { main { ime()>100 && e().focusedId!=null } }; settle()
+            waitForStableKeyboard()
         }
         val clip=context.getSystemService(ClipboardManager::class.java)
         val previous=main { clip.primaryClip }
@@ -222,14 +235,19 @@ object Editor3512Regression {
             main { check(ime()<80) }
             pass("pinned-panel-preserves-double-tap-selection")
             tapLabel("取消固定面板")
-            tap(textPoint(1)); settle()
+            waitFor("panel unpinned") { find("固定面板")!=null }
+            inst.waitForIdleSync()
+            // Android's floating selection menu covers the two preceding lines.
+            tap(textPoint(2,5)); settle()
             waitFor("single tap keyboard") { find("段落首行缩进")==null && main { ime()>100 } }
             pass("unpin-then-single-document-tap-returns-keyboard")
+            waitForStableKeyboard()
             tap(paragraphTool())
             waitFor("panel again") { find("返回键盘")!=null && main { ime()<80 } }
             tapLabel("返回键盘")
             waitFor("explicit keyboard") { find("段落首行缩进")==null && main { ime()>100 } }
             pass("panel-keyboard-button-returns-directly-to-input")
+            waitForStableKeyboard()
             tap(paragraphTool())
             waitFor("unpinned panel") { find("固定面板")!=null && main { ime()<80 } }
             doubleTap(textPoint(1))
@@ -247,6 +265,7 @@ object Editor3512Regression {
             }
             tap(numberButton)
             waitFor("numbering returns keyboard") { find("段落首行缩进")==null && main { ime()>100 && e().blocks.first().type==BlockType.NUMBER } }
+            waitForStableKeyboard()
             val styleButton=main {
                 val v=e().selection.viewport!!
                 Offset(26*density,v.localToScreen(Offset.Zero).y+v.size.height+24*density)

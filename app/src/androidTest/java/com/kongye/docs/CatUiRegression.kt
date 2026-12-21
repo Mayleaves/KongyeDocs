@@ -32,6 +32,7 @@ object CatUiRegression {
         fun x(value: Float)=(200-CAT_W*density/2+(value-6)*.7f*density).toInt().coerceIn(0,399)
         fun y(value: Float)=(200-CAT_H*density/2+(value-16)*.7f*density).toInt().coerceIn(0,399)
         fun frame(name: String): Bitmap {
+            check(main { activity.hasWindowFocus() }) { "Cat test activity lost focus before $name" }
             val all=auto.takeScreenshot() ?: error("Cat screenshot failed")
             val crop=Bitmap.createBitmap(all,(all.width-400)/2,(all.height-400)/2,400,400)
             all.recycle()
@@ -65,6 +66,11 @@ object CatUiRegression {
                 Kongye.dark=false
                 activity.setContent { KongyeTheme { Box(Modifier.fillMaxSize().background(Kongye.Surface),contentAlignment=Alignment.Center) { LineCat(DayPart.NOON,{listOf("中午好")},Modifier.size(CAT_W.dp,CAT_H.dp)) } } }
             }
+            val readyBy = SystemClock.uptimeMillis() + 12000
+            while (SystemClock.uptimeMillis() < readyBy && (!main { activity.hasWindowFocus() } || cat() == null)) {
+                Thread.sleep(80)
+            }
+            check(main { activity.hasWindowFocus() } && cat() != null) { "Cat test screen not visible" }
             Thread.sleep(4800)
             val first=frame("fish-bowl.png")
             Thread.sleep(600)
