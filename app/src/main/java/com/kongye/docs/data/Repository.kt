@@ -446,10 +446,11 @@ object Repository {
 
     /** 记下一次分享 / 保存，并把内容另存一份，之后可以在“下载记录”里再次查看、分享 */
     @Synchronized
-    fun recordExport(kind: ExportKind, fileName: String, saved: Boolean, docId: String, source: File? = null, text: String? = null) {
-        val r = ExportRecord(kind = kind, fileName = fileName, saved = saved, docId = docId)
+    fun recordExport(kind: ExportKind, fileName: String, saved: Boolean, docId: String, source: File? = null,
+                     text: String? = null, textAsFile: Boolean = false) {
+        val r = ExportRecord(kind = kind, fileName = fileName, saved = saved, docId = docId, textAsFile = textAsFile)
         val dest = exportFile(r)
-        DurableFiles.write(dest, source?.readBytes() ?: text.orEmpty().toByteArray())
+        if (source != null) DurableFiles.writeCopy(dest, source) else DurableFiles.write(dest, text.orEmpty())
         _exports.value = listOf(r) + _exports.value
         persistExports()
     }

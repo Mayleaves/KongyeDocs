@@ -1,6 +1,5 @@
 package com.kongye.docs.render
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -259,13 +258,13 @@ object DocRenderer {
     }
 
     private fun imagePiece(b: Block, w: Float, px: Px): Piece {
-        val bmp = Repository.loadBitmap(b.image)
-        val ratio = (b.imageRatio.takeIf { it > 0f } ?: bmp?.let { it.width.toFloat() / it.height } ?: 1.5f).coerceIn(0.25f, 5f)
+        val ratio = (b.imageRatio.takeIf { it > 0f } ?: Repository.loadBitmap(b.image)?.let { it.width.toFloat() / it.height } ?: 1.5f).coerceIn(0.25f, 5f)
         val h = w / ratio
         val pad = px.dp(6f)
         return Piece(pad * 2 + h) { c ->
             c.save()
             val rect = RectF(0f, pad, w, pad + h)
+            val bmp = Repository.loadBitmap(b.image)
             c.clipPath(Path().apply { addRoundRect(rect, px.dp(6f), px.dp(6f), Path.Direction.CW) })
             if (bmp != null) c.drawBitmap(bmp, null, rect, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
             else c.drawRect(rect, fill(BG2))
@@ -324,7 +323,7 @@ object DocRenderer {
      * 标题、正文字号比石墨导出图（16sp 对应 0.031W）大两级，16sp 对应 0.037W，手机上看更舒服；落款仍按 0.034W 的大小。
      * 内容不足一屏时在下方补白，保证图片至少是正方形；有没有落款，底部留白都一样。
      */
-    fun renderImage(title: String, doc: DocContent, widthPx: Int, footer: String): Bitmap {
+    internal fun prepare(title: String, doc: DocContent, widthPx: Int, footer: String): DocumentImage {
         val width = widthPx.toFloat()
         val px = Px(density = width * 0.037f / 16f, fontScale = 1f, lineK = 1.18f, ink = INK)
         val side = (width * 0.081f).roundToInt().toFloat()
@@ -361,24 +360,23 @@ object DocRenderer {
         val footerH = side * 1.5f - bodySlack
         val content = pieces.sumOf { it.height.toDouble() }.toFloat()
         val total = max(content + footerH, width)
-        // 特别长的文档整体缩小一点，避免图片过大占用太多内存
-        val k = if (total > 16000f) 16000f / total else 1f
-        val bmp = Bitmap.createBitmap((widthPx * k).roundToInt(), (total * k).roundToInt(), Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawColor(Color.WHITE)
-        c.scale(k, k)
-        var y = 0f
-        pieces.forEach { piece ->
-            c.save()
-            c.translate(side, y)
-            piece.draw(c)
-            c.restore()
-            y += piece.height
+        val tops = FloatArray(pieces.size + 1)
+        for (i in pieces.indices) tops[i + 1] = tops[i] + pieces[i].height
+        return DocumentImage(widthPx, total.roundToInt()) { c, top, bottom ->
+            c.drawColor(Color.WHITE)
+            // Keep the same line breaks and fractional baselines across tile boundaries.
+            val first = tops.binarySearch(top.toFloat()).let { if (it < 0) -it - 2 else it }
+            for (i in first.coerceAtLeast(0) until pieces.size) {
+                if (tops[i] >= bottom) break
+                c.save()
+                c.translate(side, tops[i] - top)
+                pieces[i].draw(c)
+                c.restore()
+            }
+            if (footer.isNotBlank()) {
+                val foot = paint(11.5f * width * 0.034f / 16f, 0xFFBDBDBD.toInt()).apply { textAlign = Paint.Align.CENTER }
+                c.drawText(footer, width / 2f, total - side * 0.6f - top, foot)
+            }
         }
-        if (footer.isNotBlank()) {
-            val foot = paint(11.5f * width * 0.034f / 16f, 0xFFBDBDBD.toInt()).apply { textAlign = Paint.Align.CENTER }
-            c.drawText(footer, width / 2f, total - side * 0.6f, foot)
-        }
-        return bmp
     }
 }

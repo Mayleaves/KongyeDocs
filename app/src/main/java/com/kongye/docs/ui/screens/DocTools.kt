@@ -1,7 +1,8 @@
 package com.kongye.docs.ui.screens
 
 import android.content.Context
-import android.graphics.Bitmap
+import com.kongye.docs.render.ImageTiles
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -24,9 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -86,16 +85,11 @@ import java.io.File
 
 private val pageBg get() = Kongye.Card
 
-/** 按手机屏幕宽度出图（像素宽与屏幕一致，预览时 1:1 清晰），版式见 DocRenderer */
-private fun renderExport(context: Context, title: String, content: DocContent, footer: String): Bitmap =
-    DocRenderer.renderImage(title, content, context.resources.displayMetrics.widthPixels, footer)
-
-/** 长图切成多段显示，避免单张位图超过 GPU 纹理尺寸 */
-internal fun slice(bmp: Bitmap, step: Int = 2048): List<ImageBitmap> =
-    (0 until bmp.height step step).map { y -> Bitmap.createBitmap(bmp, 0, y, bmp.width, minOf(step, bmp.height - y)).asImageBitmap() }
+private fun renderExport(context: Context, title: String, content: DocContent, footer: String) =
+    DocRenderer.prepare(title, content, context.resources.displayMetrics.widthPixels.coerceAtLeast(1080), footer)
 
 @Composable
-internal fun RenderedPages(tiles: List<ImageBitmap>?, modifier: Modifier = Modifier, below: (@Composable () -> Unit)? = null) {
+internal fun RenderedPages(tiles: ImageTiles?, modifier: Modifier = Modifier, below: (@Composable () -> Unit)? = null) {
     if (tiles == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -105,10 +99,31 @@ internal fun RenderedPages(tiles: List<ImageBitmap>?, modifier: Modifier = Modif
             }
         }
     } else {
-        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            tiles.forEach { Image(it, null, Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height), contentScale = ContentScale.FillWidth) }
-            below?.invoke()
-            Spacer(Modifier.height(48.dp))
+        val step = 1024
+        LazyColumn(modifier.fillMaxSize()) {
+            items((tiles.height - 1) / step + 1) { index ->
+                val top = index * step
+                val rows = minOf(step, tiles.height - top)
+                var image by remember(tiles, index) { mutableStateOf<ImageBitmap?>(null) }
+                var unavailable by remember(tiles, index) { mutableStateOf(false) }
+                LaunchedEffect(tiles, index) {
+                    try {
+                        image = withContext(Dispatchers.Default) { tiles.tile(top, rows).asImageBitmap() }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        unavailable = true
+                    }
+                }
+                Box(Modifier.fillMaxWidth().aspectRatio(tiles.width.toFloat() / rows).background(Color.White)) {
+                    if (unavailable) Text("图片无法显示", Modifier.align(Alignment.Center), color = Color.Gray)
+                    image?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds) }
+                }
+            }
+            item {
+                below?.invoke()
+                Spacer(Modifier.height(48.dp))
+            }
         }
     }
 }
@@ -139,21 +154,33 @@ fun ImagePreviewScreen(docId: String) {
     val scope = rememberCoroutineScope()
     val title = Repository.get(docId)?.title?.ifBlank { "无标题" } ?: "无标题"
     val footer by Repository.footer.collectAsState()
-    var tiles by remember { mutableStateOf<List<ImageBitmap>?>(null) }
-    var file by remember { mutableStateOf<File?>(null) }
+    var tiles by remember(docId, footer) { mutableStateOf<ImageTiles?>(null) }
+    var file by remember(docId, footer) { mutableStateOf<File?>(null) }
+    var failed by remember(docId, footer) { mutableStateOf(false) }
     var editFooter by remember { mutableStateOf(false) }
     // 落款改了就重新生成
     LaunchedEffect(docId, footer) {
-        tiles = null
-        val content = Repository.loadDoc(docId)
-        val (f, t) = withContext(Dispatchers.Default) {
-            val bmp = renderExport(context, title, content, footer)
-            val out = Share.shareCacheFile(context, safeFileName(title) + ".png")
-            out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            out to slice(bmp)
+        try {
+            val image = withContext(Dispatchers.Default) {
+                renderExport(context, title, Repository.loadDoc(docId), footer)
+            }
+            tiles = image
+            file = withContext(Dispatchers.IO) {
+                val out = Share.shareCacheFile(context, safeFileName(title) + ".png")
+                val tmp = File.createTempFile("export-", ".tmp", out.parentFile)
+                try {
+                    tmp.outputStream().use { image.writePng(it) }
+                    check(tmp.renameTo(out))
+                    out
+                } finally {
+                    tmp.delete()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
         }
-        file = f
-        tiles = t
     }
     fun record(saved: Boolean) {
         file?.let { Repository.recordExport(ExportKind.IMAGE, exportName(title, ExportKind.IMAGE), saved, docId, source = it) }
@@ -161,7 +188,13 @@ fun ImagePreviewScreen(docId: String) {
     val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         val f = file
         if (uri != null && f != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { Share.writeBytes(context, uri, f.readBytes()) }
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        f.inputStream().use { it.copyTo(out) }
+                    } != null
+                }.getOrDefault(false)
+            }
             if (ok) Toast.done("图片已保存") else Toast.show("保存失败")
             if (ok) record(saved = true)
         }
@@ -173,6 +206,9 @@ fun ImagePreviewScreen(docId: String) {
         ) {
             IconBtn(KongyeIcons.Back, { AppState.pop() }, tint = Kongye.Ink2, description = "返回")
             Spacer(Modifier.weight(1f))
+            if (tiles != null && file == null && !failed) {
+                Text("正在生成图片…", Modifier.padding(end = 12.dp), fontSize = 13.sp, color = Kongye.Sub)
+            }
             OutlineButton("保存", file != null) {
                 val f = file ?: return@OutlineButton
                 scope.launch {
@@ -192,7 +228,11 @@ fun ImagePreviewScreen(docId: String) {
             }
         }
         HLine(color = Kongye.Divider)
-        RenderedPages(tiles) {
+        if (failed) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("生成图片失败，请检查存储空间后重试", color = Kongye.Sub)
+            }
+        } else RenderedPages(tiles) {
             // 图片下方右侧：点“修改落款”自定义图片底部的文字
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.End) {
                 Text(
@@ -332,13 +372,13 @@ fun VersionPreviewScreen(docId: String, versionId: String) {
             ?: (Repository.get(docId)?.title.orEmpty() to Repository.loadDoc(docId))
     }
     var showChanges by remember(versionId) { mutableStateOf(true) }
-    var tiles by remember { mutableStateOf<List<ImageBitmap>?>(null) }
+    var tiles by remember { mutableStateOf<ImageTiles?>(null) }
     var confirm by remember { mutableStateOf(false) }
     var actionsOpen by remember(versionId) { mutableStateOf(false) }
     var deleting by remember(versionId) { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(versionId,showChanges) {
-        if(!showChanges && tiles==null) tiles=withContext(Dispatchers.Default) { slice(renderExport(context,version.title,version.content,"")) }
+        if(!showChanges && tiles==null) tiles=withContext(Dispatchers.Default) { renderExport(context,version.title,version.content,"") }
     }
     Column(Modifier.fillMaxSize().background(pageBg)) {
         Row(
@@ -425,11 +465,11 @@ fun TemplatePreviewScreen(templateId: String, userTemplate: Boolean, parentId: S
     }
     val title = if (userTemplate) own?.title.orEmpty() else builtIn?.title.orEmpty()
     val context = LocalContext.current
-    var tiles by remember { mutableStateOf<List<ImageBitmap>?>(null) }
+    var tiles by remember { mutableStateOf<ImageTiles?>(null) }
     LaunchedEffect(templateId) {
         tiles = withContext(Dispatchers.Default) {
             val content = if (userTemplate) Repository.templatePreview(templateId) else builtIn!!.content()
-            slice(renderExport(context, title.ifBlank { "无标题" }, content, ""))
+            renderExport(context, title.ifBlank { "无标题" }, content, "")
         }
     }
     Column(Modifier.fillMaxSize().background(Kongye.Surface)) {

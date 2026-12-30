@@ -55,7 +55,7 @@ private val PillCorner = RoundedCornerShape(10.dp)
 
 @Composable
 fun DocMenuSheet(starred: Boolean, words: Int, actions: DocMenuActions, onDismiss: () -> Unit, pinned: Boolean = false) {
-    // 石墨样式底部面板：平顶纯白底、原生开关与列表行 + 4列纯工具 + 横排三等分分享胶囊
+    // 底部面板：原生开关与列表行、四列工具、两行分享按钮。
     BottomSheet(onDismiss, dragToDismiss = false) { dismiss ->
         Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
             // 顶部列表区：收藏 / 置顶 / 文档信息 / 查找替换
@@ -105,14 +105,19 @@ fun DocMenuSheet(starred: Boolean, words: Int, actions: DocMenuActions, onDismis
             }
             HLine(Modifier.padding(horizontal = 20.dp), color = Kongye.Divider)
 
-            // 分享区：横排柔和胶囊按钮（Markdown 文案较长，略宽以保证单行完整显示）
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SharePill(ShareKind.IMAGE, "分享图片", 1f) { dismiss { actions.onShare(ShareKind.IMAGE) } }
                 SharePill(ShareKind.TEXT, "分享文字", 1f) { dismiss { actions.onShare(ShareKind.TEXT) } }
-                SharePill(ShareKind.MARKDOWN, "分享 Markdown", 1.32f) { dismiss { actions.onShare(ShareKind.MARKDOWN) } }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SharePill(ShareKind.TXT, "分享 TXT", 1f) { dismiss { actions.onShare(ShareKind.TXT) } }
+                SharePill(ShareKind.MARKDOWN, "分享 Markdown", 1f) { dismiss { actions.onShare(ShareKind.MARKDOWN) } }
             }
 
             // 与 ActionSheet / CreateSheet 一致的 8dp 灰带分隔底部危险操作
@@ -169,6 +174,7 @@ private fun RowScope.SharePill(kind: ShareKind, label: String, weight: Float, on
     val icon = when (kind) {
         ShareKind.IMAGE -> KongyeIcons.Image
         ShareKind.TEXT -> KongyeIcons.TextT
+        ShareKind.TXT -> KongyeIcons.Doc
         ShareKind.MARKDOWN -> KongyeIcons.Markdown
     }
     Row(

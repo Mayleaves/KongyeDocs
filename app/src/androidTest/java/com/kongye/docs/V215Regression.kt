@@ -91,7 +91,7 @@ object V215Regression {
                 Thread.sleep(600)
                 val off = screen(); save(off, "v215-menu-off.png")
                 val starOff = iconInk(off, "收藏"); val pinOff = iconInk(off, "置顶"); off.recycle()
-                for (label in listOf("分享图片", "分享文字", "分享 Markdown")) {
+                for (label in listOf("分享图片", "分享文字", "分享 TXT", "分享 Markdown")) {
                     var node = find(label) ?: error("Share action missing")
                     while (!node.isClickable) node = node.parent ?: error("Share action not clickable")
                     val size = Rect().also { node.getBoundsInScreen(it) }

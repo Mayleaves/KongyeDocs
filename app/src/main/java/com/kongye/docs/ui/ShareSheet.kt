@@ -16,8 +16,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 文档的三种分享方式：图片（先预览）、文字、Markdown 文件 */
-enum class ShareKind { IMAGE, TEXT, MARKDOWN }
+enum class ShareKind { IMAGE, TEXT, TXT, MARKDOWN }
 
 /** 下载记录里的文件名，和石墨一样带上时间：无标题_10_25_135129.png */
 fun exportName(title: String, kind: ExportKind): String =
@@ -28,10 +27,13 @@ fun shareDoc(context: Context, docId: String, kind: ShareKind) {
     val doc = Repository.loadDoc(docId)
     when (kind) {
         ShareKind.IMAGE -> AppState.push(Screen.ImagePreview(docId))
-        ShareKind.TEXT -> {
+        ShareKind.TEXT, ShareKind.TXT -> {
             val text = title + "\n\n" + doc.plainText()
-            Share.text(context, title, text)
-            Repository.recordExport(ExportKind.TEXT, exportName(title, ExportKind.TEXT), saved = false, docId = docId, text = text)
+            val asFile = kind == ShareKind.TXT
+            if (asFile) Share.file(context, safeFileName(title) + ".txt", "text/plain", text)
+            else Share.text(context, title, text)
+            Repository.recordExport(ExportKind.TEXT, exportName(title, ExportKind.TEXT), saved = false,
+                docId = docId, text = text, textAsFile = asFile)
         }
         ShareKind.MARKDOWN -> {
             val md = Converter.toMarkdown(title, doc)
@@ -56,6 +58,7 @@ fun DocShareSheet(docId: String, onDismiss: () -> Unit, prepare: () -> Unit = {}
         actions = listOf(
             SheetAction(KongyeIcons.Image, "分享为图片") { go(ShareKind.IMAGE) },
             SheetAction(KongyeIcons.TextT, "分享为文字") { go(ShareKind.TEXT) },
+            SheetAction(KongyeIcons.Doc, "分享为 TXT") { go(ShareKind.TXT) },
             SheetAction(KongyeIcons.Markdown, "分享为 Markdown") { go(ShareKind.MARKDOWN) },
         ),
     )

@@ -131,7 +131,8 @@ internal object Visual378Regression {
             waitFor("editor focused") { main { editor.pendingFocus==null && editor.focusedId==editor.blocks[1].id } }
             Thread.sleep(350); shot("editor-bold-keyboard.png")
             main { editor.toggleStyle(InlineStyle.BOLD); editor.undo(false); editor.redo(false) }
-            save(com.kongye.docs.render.DocRenderer.renderImage("待办事项",main { Repository.loadDoc(doc.id) },900,""),"export-bold.png")
+            val export = com.kongye.docs.render.DocRenderer.prepare("待办事项",main { Repository.loadDoc(doc.id) },900,"")
+            save(export.tile(0,export.height),"export-bold.png")
             pass("real-editor-heading-inline-bold-keyboard-and-export-render-without-changing-content-format")
         } finally {
             main {

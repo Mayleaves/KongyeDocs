@@ -1,6 +1,10 @@
 package com.kongye.docs.ui.screens
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import com.kongye.docs.render.ImageTiles
+import java.io.File
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -41,7 +45,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -84,7 +87,8 @@ private fun reshare(context: android.content.Context, r: ExportRecord) {
             file.copyTo(copy, overwrite = true)
             Share.shareExisting(context, copy, "image/png", "分享图片")
         }
-        ExportKind.TEXT -> Share.text(context, r.fileName.substringBeforeLast('.'), file.readText())
+        ExportKind.TEXT -> if (r.textAsFile) Share.file(context, r.fileName, "text/plain", file.readText())
+            else Share.text(context, r.fileName.substringBeforeLast('.'), file.readText())
         ExportKind.MARKDOWN -> Share.file(context, r.fileName, "text/markdown", file.readText())
     }
 }
@@ -208,11 +212,6 @@ fun ExportViewScreen(id: String) {
         return
     }
     val file = Repository.exportFile(r)
-    val tiles by produceState<List<ImageBitmap>?>(null, id) {
-        value = if (r.kind == ExportKind.IMAGE) withContext(Dispatchers.IO) {
-            BitmapFactory.decodeFile(file.path)?.let { slice(it) } ?: emptyList()
-        } else emptyList()
-    }
     val text by produceState("", id) {
         value = if (r.kind != ExportKind.IMAGE) withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrDefault("") } else ""
     }
@@ -242,7 +241,7 @@ fun ExportViewScreen(id: String) {
         }
         HLine(color = Kongye.Divider)
         if (r.kind == ExportKind.IMAGE) {
-            RenderedPages(tiles)
+            SavedImage(file)
         } else {
             Column(Modifier.fillMaxSize().background(Kongye.Surface).verticalScroll(rememberScrollState()).padding(20.dp)) {
                 SelectionContainer {
@@ -252,4 +251,28 @@ fun ExportViewScreen(id: String) {
             }
         }
     }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun SavedImage(file: File) {
+    var failed by remember(file) { mutableStateOf(false) }
+    val tiles by produceState<ImageTiles?>(null, file) {
+        val decoder = withContext(Dispatchers.IO) {
+            runCatching { BitmapRegionDecoder.newInstance(file.path, false) }.getOrNull()
+        }
+        if (decoder == null) {
+            failed = true
+            return@produceState
+        }
+        value = object : ImageTiles {
+            override val width = decoder.width
+            override val height = decoder.height
+            override fun tile(top: Int, rows: Int): Bitmap =
+                requireNotNull(decoder.decodeRegion(Rect(0, top, width, top + rows), null))
+        }
+        awaitDispose { decoder.recycle() }
+    }
+    if (failed) Text("图片无法打开", Modifier.padding(20.dp), color = Kongye.Sub)
+    else RenderedPages(tiles)
 }

@@ -130,6 +130,7 @@ data class ExportRecord(
     /** true：保存到了相册；false：分享给了其他应用 */
     val saved: Boolean = false,
     val docId: String = "",
+    val textAsFile: Boolean = false,
 )
 
 @Serializable
